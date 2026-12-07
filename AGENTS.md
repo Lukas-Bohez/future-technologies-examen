@@ -19,6 +19,7 @@ Getij simuleert een dronezwerm boven een voxelzee. Lukas werkt aan de Babylon-in
   - `internal/bridge/` en `dji_bridge.go` zijn de brug naar de app.
   - `internal/djiapp/` en `cmd/djiapp/` zijn een geteste referentie-app met een gesimuleerde Mini. [Protocol](docs/dji-bridge.md)
 - `src/sim/` is een TypeScript-zwermkern met 1.000 drones: fysica, weer, golven en failsafes, zonder browser-API's. De website gebruikt die kern nog niet; `npm test` test hem wel.
+- `tools/record-demo.mjs` neemt `docs/getij-demo.webm` opnieuw op met headless Chrome (geen ffmpeg nodig).
 
 ## Commando's
 
