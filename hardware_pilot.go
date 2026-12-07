@@ -18,6 +18,7 @@ import (
 // hardwarePilot koppelt de Tello-piloot aan HTTP. Enkel actief met -tello-cmd.
 type hardwarePilot struct {
 	pilot   *tello.Pilot
+	dji     *djiBridge // enkel met -dji-token
 	mu      sync.Mutex
 	weather tello.Weather
 }
@@ -34,6 +35,11 @@ func startHardwarePilot(cmdAddr string, armed bool, status *droneStatus) (*hardw
 	if err != nil {
 		return nil, err
 	}
+	return newHardwarePilot(link, cmdAddr, armed, status), nil
+}
+
+// newHardwarePilot werkt met elke verbinding: een Tello over UDP of de DJI-app via de brug.
+func newHardwarePilot(link tello.Link, name string, armed bool, status *droneStatus) *hardwarePilot {
 	cfg := tello.DefaultConfig()
 	cfg.Armed = armed
 	read := func() telemetry.Measurement {
@@ -52,11 +58,11 @@ func startHardwarePilot(cmdAddr string, armed bool, status *droneStatus) (*hardw
 		}
 	}()
 	if armed {
-		log.Printf("Tello-piloot GEWAPEND naar %s: test eerst de noodstop op de grond", cmdAddr)
+		log.Printf("Piloot GEWAPEND naar %s: test eerst de noodstop op de grond", name)
 	} else {
-		log.Printf("Tello-piloot naar %s (niet gewapend: verbinden, noodstop en landen, geen opstijgen)", cmdAddr)
+		log.Printf("Piloot naar %s (niet gewapend: verbinden, noodstop en landen, geen opstijgen)", name)
 	}
-	return h, nil
+	return h
 }
 
 func (h *hardwarePilot) serve(w http.ResponseWriter, r *http.Request) {
@@ -169,6 +175,16 @@ func withHardware(next http.Handler, h *hardwarePilot) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/hardware/pilot" {
 			h.serve(w, r)
+			return
+		}
+		// De DJI-app belt vanaf de telefoon in het lokale netwerk binnen: daarom een token
+		// in plaats van de lokale-schermcontrole.
+		if strings.HasPrefix(r.URL.Path, "/api/hardware/dji/") {
+			if h == nil || h.dji == nil {
+				http.NotFound(w, r)
+				return
+			}
+			h.dji.serve(w, r)
 			return
 		}
 		next.ServeHTTP(w, r)

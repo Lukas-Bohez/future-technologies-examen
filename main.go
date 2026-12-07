@@ -233,7 +233,8 @@ func main() {
 	tello := flag.String("tello-listen", "", "optioneel lokaal UDP-adres voor Tello State")
 	source := flag.String("tello-source", "127.0.0.1", "IPv4-adres van de Tello State-zender")
 	telloCmd := flag.String("tello-cmd", "", "optioneel commando-adres van een Tello EDU, bv. 192.168.10.1:8889")
-	telloArm := flag.Bool("tello-arm", false, "laat opstijgen toe (enkel in een afgebakende proefzone)")
+	telloArm := flag.Bool("tello-arm", false, "laat opstijgen toe met Tello of DJI (enkel in een afgebakende proefzone)")
+	djiToken := flag.String("dji-token", "", "zet de brug voor de DJI-app (MSDK V5) aan met dit geheime token")
 	flag.Parse()
 	r := &room{sea: newSea(time.Now()), state: newFlight(64), clients: make(map[chan []byte]bool)}
 	if *tello != "" {
@@ -244,9 +245,18 @@ func main() {
 		r.droneStatus = status
 	}
 	var hw *hardwarePilot
+	if *telloCmd != "" && *djiToken != "" {
+		log.Fatal("kies -tello-cmd of -dji-token, niet allebei")
+	}
 	if *telloCmd != "" {
 		var err error
 		if hw, err = startHardwarePilot(*telloCmd, *telloArm, r.droneStatus); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if *djiToken != "" {
+		var err error
+		if hw, err = startDJIPilot(*djiToken, *telloArm); err != nil {
 			log.Fatal(err)
 		}
 	}

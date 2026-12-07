@@ -12,18 +12,20 @@ function show(id, text) {
 }
 
 function render() {
-  const valid = measurement?.status === 'ontvangen';
-  const battery = valid && Number.isFinite(measurement.battery_percent) ? measurement.battery_percent : null;
-  const height = valid && Number.isFinite(measurement.height_m) ? measurement.height_m : null;
-  show('measurement', valid ? 'Telemetrie ontvangen' : measurement?.status === 'uitgeschakeld'
+  const enabled = typeof hardware?.connected === 'boolean';
+  const fromPilot = enabled && measurement?.status === 'uitgeschakeld';
+  const sample = fromPilot ? hardware : measurement;
+  const fresh = fromPilot || sample?.status === 'ontvangen';
+  const battery = fresh && Number.isFinite(sample?.battery_percent) ? sample.battery_percent : null;
+  const height = fresh && Number.isFinite(sample?.height_m) ? sample.height_m : null;
+  show('measurement', battery !== null && height !== null ? 'Telemetrie ontvangen' : !enabled && measurement?.status === 'uitgeschakeld'
     ? 'De telemetrie-ontvanger staat uit.' : 'Geen recente telemetrie.');
   show('battery', battery === null ? '—' : battery + '%');
   show('height', height === null ? '—' : formatHeight.format(height) + ' m');
 
-  const enabled = typeof hardware?.connected === 'boolean';
   const pilotStatus = enabled ? hardware.killed ? 'Noodstop vergrendeld · motorstatus onbekend'
     : hardware.kill_tested ? 'Grondtest bevestigd'
-    : hardware.connected ? 'SDK-verbinding actief' : 'Tello-piloot staat klaar'
+    : hardware.connected ? 'SDK-verbinding actief' : 'Hardwarepiloot staat klaar'
     : 'Hardwarebediening is hier niet beschikbaar.';
   show('pilot-status', pilotStatus);
   el('connect').disabled = !enabled || !!pendingAction || hardware.connected || hardware.killed;
