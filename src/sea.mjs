@@ -56,13 +56,23 @@ function launch(B){
     state='stil';keys.clear();el('fly').disabled=true;el('size').disabled=true;
     el('log').textContent='Noodstop vergrendeld. De simulatie is bevroren. Start een nieuwe oefening om te hervatten.';
   }
-  el('kill').onclick=halt;el('again').onclick=reset;el('size').onchange=reset;
-  el('fly').onclick=()=>{if(state!=='dek')return;state='vlucht';p.y=4;el('size').disabled=true;el('fly').disabled=true;canvas.focus();};
+  let shared=false, online=false, operator=false, revision=0, pending=null;
+  const client=Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16)).join('-');
+  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
+  function order(action){
+    if(!online)return;
+    if(pending?.action==='stop')return;
+    pending={action,n:Number(el('size').value),revision};
+  }
+  function stop(){if(shared)order('stop');else halt();}
+  el('kill').onclick=stop;
+  el('again').onclick=el('size').onchange=()=>shared?order('reset'):reset();
+  el('fly').onclick=()=>{if(state!=='dek')return;canvas.focus();if(shared){order('start');return;}state='vlucht';p.y=4;el('size').disabled=true;el('fly').disabled=true;};
   const bindings={ArrowUp:'voor',KeyW:'voor',ArrowDown:'achter',KeyS:'achter',ArrowLeft:'links',KeyA:'links',ArrowRight:'rechts',KeyD:'rechts',KeyE:'omhoog',KeyQ:'omlaag'};
   for(const [type,down] of [['keydown',true],['keyup',false]]){
     window.addEventListener(type,e=>{
       if(e.target.tagName==='SELECT'||(e.target.tagName==='BUTTON'&&e.code==='Space'))return;
-      if(e.code==='Space'&&down){e.preventDefault();halt();return;}
+      if(e.code==='Space'&&down){e.preventDefault();stop();return;}
       const key=bindings[e.code];if(key){e.preventDefault();if(down)keys.add(key);else keys.delete(key);}
     });
   }
@@ -74,11 +84,47 @@ function launch(B){
   }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   reset();
+  function receive(f){
+    if(revision!==f.Revision||f.Mode!=='vlucht')operator=false;
+    revision=f.Revision;
+    if(agents!==f.N-1){el('size').value=String(f.N);reset();}
+    el('size').value=String(f.N);
+    state=f.Mode;t=f.T;p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning};
+    el('size').disabled=el('fly').disabled=state!=='dek';
+    const role=operator?'Piloot':'Meekijker';
+    el('log').textContent=state==='verbinding weg'?'Pilootverbinding weg. Oefening vergrendeld.':
+      state==='dek'?'Gedeelde zee · Start vlucht om piloot te worden.':role+' · Gedeelde zee. Elk scherm kan de noodstop bedienen.';
+  }
+  async function synchronize(){
+    const cmd=pending;pending=null;
+    const move=operator&&state==='vlucht'?{action:'input',revision,x:axis('rechts','links'),z:axis('voor','achter'),y:axis('omhoog','omlaag')}:null;
+    const payload=cmd||move;
+    try {
+      const options=payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,client})}:{};
+      const response=await fetch('./api/sea',{...options,cache:'no-store',signal:AbortSignal.timeout(1500)});
+      if(response.status===409){operator=false;return;}
+      if(!response.ok)throw Error();
+      const f=await response.json();online=true;
+      if(cmd?.action==='start')operator=true;
+      receive(f);
+    }catch{online=false;keys.clear();el('fly').disabled=true;el('log').textContent='Serververbinding onderbroken · laatste meting zichtbaar.';}
+    finally{setTimeout(synchronize,90);}
+  }
+  async function discover(){
+    // Statische hosting heeft geen gezamenlijke vluchtserver.
+    try{
+      const response=await fetch('./api/sea',{cache:'no-store',signal:AbortSignal.timeout(1500)});
+      if(!response.ok)return;
+      const f=await response.json();if(!Array.isArray(f)&&f.Mode&&Number.isInteger(f.Revision)){
+        shared=online=true;receive(f);synchronize();
+      }
+    }catch{/* De zelfstandige zee is al gestart. */}
+  }
+  discover();
   engine.runRenderLoop(()=>{
     const dt=Math.min(.06,engine.getDeltaTime()/1000);
-    if(state!=='stil')t+=dt;
-    const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
-    if(state==='vlucht')advancePilot(p,{x:axis('rechts','links'),z:axis('voor','achter'),y:axis('omhoog','omlaag')},dt,t);
+    if(!shared&&state!=='stil')t+=dt;
+    if(!shared&&state==='vlucht')advancePilot(p,{x:axis('rechts','links'),z:axis('voor','achter'),y:axis('omhoog','omlaag')},dt,t);
     pad.position.y=wave(0,0,t)+.25;
     if(state==='dek'){p.y=pad.position.y+.55;p.gap=p.y-wave(0,0,t);}
     pilot.position.set(p.x,p.y,p.z);
@@ -101,7 +147,7 @@ function launch(B){
     agent.thinInstanceBufferUpdated('matrix');
     const warning=state==='vlucht'&&p.warning;
     el('alarm').classList.toggle('warn',warning);
-    const label=state==='stil'?'Noodstop actief':state==='dek'?'Speler op het dek':warning?'Golf dichtbij · hoogtebeveiliging':'Vrije vlucht';
+    const label=shared&&!online?'Geen verbinding':state==='verbinding weg'?'Vlucht vergrendeld':state==='stil'?'Noodstop actief':state==='dek'?'Speler op het dek':warning?'Golf dichtbij · hoogtebeveiliging':'Vrije vlucht';
     if(el('alarm').textContent!==label)el('alarm').textContent=label;
     el('meter').textContent=p.gap.toFixed(1).replace('.',',')+' m';
     scene.render();

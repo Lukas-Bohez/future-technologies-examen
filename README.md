@@ -12,7 +12,9 @@ Start de vlucht. Vlieg met de pijltjes of WASD. Met Q daal je en met E stijg je.
 
 Met Go 1.22 of hoger start je vanaf de projectmap met **go run .**. Open http://localhost:4175/ocean.html. De zee gebruikt WebGL en haalt Babylon.js 8.0.0 op via jsDelivr.
 
-Op http://localhost:4175/ staat de aparte vluchtleidingskaart met storingen en zoekwedstrijd. Voor een klasdemo op een vertrouwd netwerk start je **go run . -listen 0.0.0.0:4175**. Open op beide laptops hetzelfde LAN-adres van de host. De Go-server verdeelt de toestand van de kaart via Server-Sent Events. Op GitHub Pages draait elke browser zelfstandig.
+Voor de gedeelde zee start je op één laptop **go run . -listen 0.0.0.0:4175**. Gebruik een vertrouwd klasnetwerk waarop de host bereikbaar is. Open op beide laptops hetzelfde adres, bijvoorbeeld **http://192.168.1.10:4175/ocean.html** met het LAN-IP van je host. Wie als eerste de vlucht start, bestuurt de oranje drone. Beide schermen tekenen de zwerm met dezelfde golfklok. Iedereen kan de noodstop bedienen. Na twee seconden zonder stuurbericht vergrendelt de server de simulatie. Kies Nieuwe oefening om opnieuw te beginnen.
+
+Op http://localhost:4175/ staat de aparte vluchtleidingskaart met storingen en zoekwedstrijd. De Go-server verdeelt de toestand van die kaart via Server-Sent Events. Op GitHub Pages draait elke browser zelfstandig.
 
 ## Testen
 

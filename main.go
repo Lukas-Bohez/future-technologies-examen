@@ -163,6 +163,7 @@ func (r *room) publish() {
 }
 func (r *room) handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/sea", newSea(time.Now()).serve)
 	mux.HandleFunc("GET /api/room", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"type":"boswacht"}`)
