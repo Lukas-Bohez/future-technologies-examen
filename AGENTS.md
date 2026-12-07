@@ -18,6 +18,7 @@ Getij simuleert een dronezwerm boven een voxelzee. Lukas werkt aan de Babylon-in
 - **DJI Mini via een Android-app met MSDK V5:**
   - `internal/bridge/` en `dji_bridge.go` zijn de brug naar de app.
   - `internal/djiapp/` en `cmd/djiapp/` zijn een geteste referentie-app met een gesimuleerde Mini. [Protocol](docs/dji-bridge.md)
+- **Crazyflie 2.1 (de hackathondrone):** `tools/crazyflie/bridge.py` gebruikt dezelfde app-brug met cflib en de Crazyradio. Test: `python -m unittest discover tools/crazyflie`. [Opstelling](docs/crazyflie.md)
 - `src/sim/` is een TypeScript-zwermkern met 1.000 drones: fysica, weer, golven en failsafes, zonder browser-API's. De website gebruikt die kern nog niet; `npm test` test hem wel.
 - `tools/record-demo.mjs` neemt `docs/getij-demo.webm` opnieuw op met headless Chrome (geen ffmpeg nodig).
 - `hardware/`: aparte Go-module voor de golfwacht (ESP32 + MPU6050 + RGB-led + buzzer + knop, optioneel een ultrasone afstandssensor HC-SR04 voor de echte afstand tot het water). `golfwacht/` bevat de logica en is testbaar zonder hardware, `firmware/` is TinyGo, `brug/` koppelt `/api/sea` aan de seriële poort. Zie `hardware/README.md`.

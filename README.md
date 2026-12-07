@@ -4,7 +4,7 @@ Getij is een reddingssimulatie in Babylon.js. Vlieg met je oranje drone boven de
 
 **[Speel Getij](https://lukas-bohez.github.io/future-technologies-examen/)** · [Pitch van drie minuten](docs/pitch.md) · [Video van de eerste kustdemo](docs/getij-demo.webm)
 
-[DJI-compatibiliteit en Go-tafelproef](docs/hardware.md) · [Testverslag](docs/testverslag.md) · [AI-verantwoording](docs/ai-verantwoording.md)
+[Crazyflie 2.1 (hackathondrone)](docs/crazyflie.md) · [DJI-compatibiliteit en Go-tafelproef](docs/hardware.md) · [Testverslag](docs/testverslag.md) · [AI-verantwoording](docs/ai-verantwoording.md)
 
 ## Bediening
 
