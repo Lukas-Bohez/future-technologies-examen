@@ -1,8 +1,8 @@
 # Getij · dronezwerm boven een voxelzee
 
-Getij is een Babylon.js-vliegsimulator voor bezoekers van een roboticalabo. Bestuur de oranje drone, daal bewust te laag en kijk hoe de hoogtebeveiliging ingrijpt. Kies 64, 256 of 1.000 toestellen inclusief je eigen drone.
+Getij is een reddingssimulatie in Babylon.js. Vlieg met je oranje drone boven de golven, volg de kust tot aan de vuurtoren en fotografeer drie personen om het reddingsteam te verwittigen. De hoogtebeveiliging volgt de zee en het land.
 
-**[Speel de zee-demo](https://lukas-bohez.github.io/future-technologies-examen/)** · [Boswacht-kaart](https://lukas-bohez.github.io/future-technologies-examen/bos.html) · [Pitch van drie minuten](docs/pitch.md)
+**[Speel Getij](https://lukas-bohez.github.io/future-technologies-examen/)** · [Pitch van drie minuten](docs/pitch.md)
 
 [DJI-compatibiliteit en Go-tafelproef](docs/hardware.md) · [Testverslag](docs/testverslag.md) · [AI-verantwoording](docs/ai-verantwoording.md)
 
@@ -10,13 +10,15 @@ Getij is een Babylon.js-vliegsimulator voor bezoekers van een roboticalabo. Best
 
 Start de vlucht. Met **Z/S** kantel je de neus en vlieg je voor- of achteruit. Met **Q/D** vlieg je zijwaarts. **E/A** regelt de hoogte. **↑/↓** stuurt de pitch met kleinere uitslag en **←/→** draait de neus. Richtingen volgen de neus van de drone. Bij loslaten vlakt de drone af en remt geleidelijk. Op een touchscreen kun je de knoppen vasthouden. Bij weinig vrije hoogte knipperen het lampje en de melding. De hoogtebeveiliging rekent met 1,2 spelmeter vrije ruimte onder de romp. Spatie bevriest de oefening. Alleen **Nieuwe oefening** heft de noodstop op.
 
+De camera volgt je drone van achteren. Wissel met **C** tussen volgcamera en cockpitcamera. Met **Kaartoverzicht** zie je het hele gebied. Vlieg naar de boei, het strand en de bosrand. Richt je neus op een persoon tot het vizier oplicht en druk op **F** of **Maak foto**. De laatste foto blijft in je browser. In multiplayer delen de spelers de voortgang van de missie.
+
+De hoogtewaarschuwing kijkt tot 1,5 seconde vooruit. Ze projecteert de huidige snelheid en berekent de golf- en terreinhoogte onder het voorspelde pad. De waarschuwing toont de geschatte tijd tot de dalingsgrens. Bij het bereiken van de grens houdt de simulator de drone op veilige hoogte.
+
 ## Lokaal met Go
 
 Met Go 1.22 of hoger start je vanaf de projectmap met **go run .**. Open [Getij](http://127.0.0.1:4175/) in je browser. De zee gebruikt WebGL en haalt Babylon.js 8.0.0 op via jsDelivr.
 
-Voor de gedeelde zee start je op één laptop **go run . -listen 0.0.0.0:4175**. Gebruik een vertrouwd klasnetwerk waarop de host bereikbaar is. Open op beide laptops hetzelfde adres, bijvoorbeeld **http://192.168.1.10:4175/ocean.html** met het LAN-IP van je host. Wie als eerste de vlucht start, bestuurt de oranje drone. Beide schermen tekenen de zwerm met dezelfde golfklok. Iedereen kan de noodstop bedienen. Na twee seconden zonder stuurbericht neemt de simulator over en landt de drone op het dek, ook als niemand meer meekijkt. Kies Nieuwe oefening om opnieuw te beginnen.
-
-Op http://localhost:4175/ staat de aparte vluchtleidingskaart met storingen en zoekwedstrijd. De Go-server verdeelt de toestand van die kaart via Server-Sent Events. Op GitHub Pages draait elke browser zelfstandig.
+Op GitHub Pages speel je solo. Voor multiplayer op hetzelfde netwerk start je op één laptop **go run . -listen 0.0.0.0:4175**. Open op elke laptop het LAN-adres van de host, bijvoorbeeld **http://192.168.1.10:4175/**. Elke speler klikt op **Start vlucht** en bestuurt een eigen oranje drone. Andere spelers zie je in blauw. De missie ondersteunt acht piloten. Iedereen kan een gezamenlijke noodstop geven. Bij verlies van stuurgegevens keert de drone van die speler na twee seconden terug naar zijn eigen dek.
 
 ## Testen
 

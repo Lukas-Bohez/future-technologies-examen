@@ -1,0 +1,5 @@
+[
+  {"id":"boei","label":"Zwemmer bij de boei","x":3,"z":8},
+  {"id":"strand","label":"Persoon op het strand","x":-9,"z":18},
+  {"id":"bosrand","label":"Wandelaar aan de bosrand","x":11,"z":23}
+]

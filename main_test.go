@@ -15,7 +15,7 @@ func TestWebpaginas(t *testing.T) {
 	for _, route := range []struct{ path, contentType, body string }{
 		{"/", "text/html", `url=./ocean.html`},
 		{"/ocean.html", "text/html", `id="sea"`},
-		{"/bos.html", "text/html", `id="map"`},
+		{"/bos.html", "text/html", `url=./ocean.html`},
 	} {
 		t.Run(route.path, func(t *testing.T) {
 			res := httptest.NewRecorder()

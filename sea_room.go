@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -10,39 +11,103 @@ import (
 	"time"
 )
 
-// De server bewaart één piloot en één golfklok. Elke laptop tekent zelf de zwerm.
-type seaState struct {
+const seaMaxPilots = 8
+
+type seaPose struct {
 	Mode             string
-	N                int
-	T, X, Y, Z, Gap  float64
+	X, Y, Z, Gap     float64
 	Pitch, Roll, Yaw float64
 	Warning          bool
+	Intervening      bool
+	AlertIn          float64
 	Fault            string
-	Revision         uint64
 }
+
+type seaPlayer struct {
+	seaPose
+	Slot         int
+	HomeX, HomeZ float64
+}
+
+type seaState struct {
+	seaPlayer
+	N        int
+	T        float64
+	Revision uint64
+	Peers    []seaPlayer
+	Found    []string
+	CanReset bool
+}
+
 type seaCommand struct {
 	Action, Client string
-	Fault          string
+	Fault, Target  string
 	N              int
 	X, Y, Z, Yaw   float64
 	Revision       uint64
 }
+
+type seaTarget struct {
+	ID   string
+	X, Z float64
+}
+
+var seaTargets = func() []seaTarget {
+	data, err := assets.ReadFile("src/rescue-targets.json")
+	if err != nil {
+		log.Panic(err)
+	}
+	var targets []seaTarget
+	if err := json.Unmarshal(data, &targets); err != nil {
+		log.Panic(err)
+	}
+	return targets
+}()
+
+type seaPilot struct {
+	seaPlayer
+	input               seaCommand
+	vx, vy, vz          float64
+	heartbeat, lastSeen time.Time
+}
+
+// Alle piloten delen de golfklok, de missie en de noodstop.
 type seaRoom struct {
 	sync.Mutex
-	state           seaState
-	pilot           string
-	input           seaCommand
-	vx, vy, vz      float64
-	last, heartbeat time.Time
+	pilots   map[string]*seaPilot
+	found    map[string]bool
+	n        int
+	t        float64
+	revision uint64
+	stopped  bool
+	last     time.Time
 }
 
 func newSea(now time.Time) *seaRoom {
-	return &seaRoom{state: seaState{Mode: "dek", N: 64, Y: .8, Gap: .8}, last: now}
+	return &seaRoom{pilots: make(map[string]*seaPilot), found: make(map[string]bool), n: 64, last: now}
 }
+
 func seaWave(x, z, t float64) float64 {
 	u := 2 * math.Floor(x/2+.5)
 	v := 2 * math.Floor(z/2+.5)
 	return math.Floor((1.6*math.Sin(.11*u+.16*v-t*1.1)+.65*math.Sin(.24*u-.08*v-t*.7))*5+.5) / 5
+}
+
+func seaSurface(x, z, t float64) float64 {
+	shore := 14 + 2*math.Floor(math.Abs(x)/8)
+	if x < 0 {
+		shore += 2
+	}
+	switch inland := z - shore; {
+	case inland < 0:
+		return seaWave(x, z, t)
+	case inland < 4:
+		return 2.4
+	case inland < 10:
+		return 3.2
+	default:
+		return 4.4
+	}
 }
 
 // Hoogste tegel onder de omhullende straal plus de afstand tot de romp.
@@ -51,71 +116,106 @@ func seaFloor(x, z, t, pitch, roll float64) float64 {
 	crest := math.Inf(-1)
 	for u := math.Floor((x-radius)/2 + .5); u <= math.Floor((x+radius)/2+.5); u++ {
 		for v := math.Floor((z-radius)/2 + .5); v <= math.Floor((z+radius)/2+.5); v++ {
-			crest = math.Max(crest, seaWave(u*2, v*2, t))
+			crest = math.Max(crest, seaSurface(u*2, v*2, t))
 		}
 	}
 	return crest + .24 + .86*(math.Abs(math.Sin(pitch))+math.Abs(math.Sin(roll)))
 }
-func (s *seaRoom) advance(now time.Time) {
-	elapsed := now.Sub(s.last).Seconds()
-	s.last = now
-	f := &s.state
-	if f.Mode == "vlucht" && now.Sub(s.heartbeat) >= 2*time.Second {
-		f.Mode = "terugkeer"
-		f.Fault = "verbinding"
-		s.input = seaCommand{}
+
+func (p *seaPilot) active() bool {
+	return p.Mode == "vlucht" || p.Mode == "terugkeer"
+}
+
+// Volg het snelheidstraject en bereken ook de golfhoogte van die toekomstige positie.
+func (p *seaPilot) clearanceForecast(t float64) float64 {
+	for step := 1; step <= 12; step++ {
+		seconds := float64(step) * .125
+		x := math.Max(-24, math.Min(24, p.X+p.vx*seconds))
+		z := math.Max(-24, math.Min(24, p.Z+p.vz*seconds))
+		y := math.Min(18, p.Y+p.vy*seconds)
+		if y-seaFloor(x, z, t+seconds, p.Pitch, p.Roll) < 1.2 {
+			return seconds
+		}
 	}
-	if f.Mode != "vlucht" && f.Mode != "dek" && f.Mode != "terugkeer" {
+	return 0
+}
+
+func (p *seaPilot) advance(dt, t float64) {
+	if p.Mode == "geland" {
+		p.Y = seaWave(p.HomeX, p.HomeZ, t) + .8
 		return
 	}
+	if !p.active() {
+		return
+	}
+	if p.Mode == "terugkeer" {
+		p.AlertIn, p.Intervening = 0, false
+		p.Pitch, p.Roll = 0, 0
+		p.vx, p.vy, p.vz = 0, 0, 0
+		dx, dz := p.HomeX-p.X, p.HomeZ-p.Z
+		distance := math.Hypot(dx, dz)
+		if distance <= 5*dt {
+			p.X, p.Z = p.HomeX, p.HomeZ
+			deck := seaWave(p.X, p.Z, t) + .8
+			p.Y = math.Max(deck, p.Y-.8*dt)
+			p.Gap = math.Max(0, p.Y-seaFloor(p.X, p.Z, t, 0, 0))
+			p.Warning = false
+			if p.Y == deck {
+				p.Mode = "geland"
+			}
+			return
+		}
+		p.X += dx / distance * 5 * dt
+		p.Z += dz / distance * 5 * dt
+	}
+	dx, dz := p.input.X, p.input.Z
+	norm := math.Max(1, math.Hypot(dx, dz))
+	side, forward := dx/norm, dz/norm
+	p.Yaw = math.Mod(p.Yaw+p.input.Yaw*dt*1.6, 2*math.Pi)
+	sin, cos := math.Sincos(p.Yaw)
+	weight := 1 - math.Exp(-4*dt)
+	p.Pitch += (forward*.35 - p.Pitch) * weight
+	p.Roll += (-side*.35 - p.Roll) * weight
+	p.vx += ((side*cos+forward*sin)*7 - p.vx) * weight
+	p.vz += ((forward*cos-side*sin)*7 - p.vz) * weight
+	p.vy += (p.input.Y*4 - p.vy) * weight
+	p.X = math.Max(-24, math.Min(24, p.X+p.vx*dt))
+	p.Z = math.Max(-24, math.Min(24, p.Z+p.vz*dt))
+	floor := seaFloor(p.X, p.Z, t, p.Pitch, p.Roll)
+	requested := math.Min(18, p.Y+p.vy*dt)
+	p.Warning = requested-floor < 1.85
+	p.Intervening = requested < floor+1.2
+	p.Y = math.Max(requested, floor+1.2)
+	p.Gap = p.Y - floor
+	if p.Mode == "vlucht" && !p.Intervening {
+		p.AlertIn = p.clearanceForecast(t)
+	} else {
+		p.AlertIn = 0
+	}
+}
+
+func (s *seaRoom) advance(now time.Time) {
+	elapsed := math.Min(.5, now.Sub(s.last).Seconds())
+	s.last = now
+	if s.stopped {
+		return
+	}
+	for client, pilot := range s.pilots {
+		if pilot.Mode == "vlucht" && now.Sub(pilot.heartbeat) >= 2*time.Second {
+			pilot.Mode, pilot.Fault = "terugkeer", "verbinding"
+			pilot.input = seaCommand{}
+		}
+		if !pilot.active() && now.Sub(pilot.lastSeen) > 30*time.Second {
+			delete(s.pilots, client)
+		}
+	}
 	for elapsed > 0 {
-		// Beperk inhalen na een slapende server en gebruik kleine simulatiestappen.
-		elapsed = math.Min(.5, elapsed)
 		dt := math.Min(.05, elapsed)
 		elapsed -= dt
-		f.T += dt
-		if f.Mode == "dek" {
-			f.Y = seaWave(0, 0, f.T) + .8
-			continue
+		s.t += dt
+		for _, pilot := range s.pilots {
+			pilot.advance(dt, s.t)
 		}
-		if f.Mode == "terugkeer" {
-			f.Pitch, f.Roll = 0, 0
-			s.vx, s.vy, s.vz = 0, 0, 0
-			distance := math.Hypot(f.X, f.Z)
-			if distance <= 5*dt {
-				f.X, f.Z = 0, 0
-				deck := seaWave(0, 0, f.T) + .8
-				f.Y = math.Max(deck, f.Y-.8*dt)
-				f.Gap = math.Max(0, f.Y-seaFloor(0, 0, f.T, 0, 0))
-				f.Warning = false
-				if f.Y == deck {
-					f.Mode = "geland"
-					return
-				}
-				continue
-			}
-			s.input = seaCommand{}
-			f.X -= f.X / distance * 5 * dt
-			f.Z -= f.Z / distance * 5 * dt
-		}
-		dx, dz := s.input.X, s.input.Z
-		norm := math.Max(1, math.Hypot(dx, dz))
-		side, forward := dx/norm, dz/norm
-		f.Yaw = math.Mod(f.Yaw+s.input.Yaw*dt*1.6, 2*math.Pi)
-		sin, cos := math.Sincos(f.Yaw)
-		weight := 1 - math.Exp(-4*dt)
-		f.Pitch += (forward*.35 - f.Pitch) * weight
-		f.Roll += (-side*.35 - f.Roll) * weight
-		s.vx += ((side*cos+forward*sin)*7 - s.vx) * weight
-		s.vz += ((forward*cos-side*sin)*7 - s.vz) * weight
-		s.vy += (s.input.Y*4 - s.vy) * weight
-		f.X = math.Max(-24, math.Min(24, f.X+s.vx*dt))
-		f.Z = math.Max(-24, math.Min(24, f.Z+s.vz*dt))
-		water := seaFloor(f.X, f.Z, f.T, f.Pitch, f.Roll)
-		requested := math.Min(18, f.Y+s.vy*dt)
-		f.Warning = requested-water < 1.85
-		f.Y = math.Max(requested, water+1.2)
-		f.Gap = f.Y - water
 	}
 }
 
@@ -124,92 +224,180 @@ func (s *seaRoom) tick() {
 	defer s.Unlock()
 	s.advance(time.Now())
 }
+
+func (s *seaRoom) canReset() bool {
+	if s.stopped {
+		return true
+	}
+	for _, pilot := range s.pilots {
+		if pilot.active() {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *seaRoom) takeoff(client string, now time.Time) bool {
+	if s.pilots[client] != nil || len(s.pilots) >= seaMaxPilots {
+		return false
+	}
+	var used [seaMaxPilots]bool
+	for _, pilot := range s.pilots {
+		used[pilot.Slot] = true
+	}
+	slot := 0
+	for used[slot] {
+		slot++
+	}
+	var x, z float64
+	if slot != 0 {
+		angle := 2 * math.Pi * float64(slot-1) / (seaMaxPilots - 1)
+		x, z = 7*math.Sin(angle), 7*math.Cos(angle)
+	}
+	s.pilots[client] = &seaPilot{
+		seaPlayer: seaPlayer{
+			seaPose: seaPose{Mode: "vlucht", X: x, Y: 4, Z: z, Gap: 4 - seaFloor(x, z, s.t, 0, 0)},
+			Slot:    slot,
+			HomeX:   x,
+			HomeZ:   z,
+		},
+		heartbeat: now,
+		lastSeen:  now,
+	}
+	return true
+}
+
+func canPhotograph(p seaPose, target seaTarget) bool {
+	dx, dz := target.X-p.X, target.Z-p.Z
+	distance := math.Hypot(dx, dz)
+	return distance >= 2 && distance <= 19 &&
+		(dx*math.Sin(p.Yaw)+dz*math.Cos(p.Yaw))/distance >= math.Cos(math.Pi/8)
+}
+
 func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
-	f := &s.state
 	if len(c.Client) < 8 || len(c.Client) > 64 {
 		return false
 	}
-	// Een noodstop telt ook vanaf een scherm dat achterloopt. Verhoog de
-	// revisie zodat een eerder verstuurde reset de stop niet meteen opheft.
+	// Een noodstop telt ook vanaf een scherm dat achterloopt.
 	if c.Action == "stop" {
-		if f.Mode != "stil" {
-			f.Mode = "stil"
-			f.Revision++
-			s.input = seaCommand{}
+		if !s.stopped {
+			s.stopped = true
+			s.revision++
+			for _, pilot := range s.pilots {
+				pilot.Mode = "stil"
+				pilot.input = seaCommand{}
+			}
 		}
 		return true
 	}
-	if c.Revision != f.Revision {
+	if c.Revision != s.revision {
 		return false
 	}
 	switch c.Action {
 	case "reset":
-		if c.N != 64 && c.N != 256 && c.N != 1000 {
+		if (c.N != 64 && c.N != 256 && c.N != 1000) || !s.canReset() {
 			return false
 		}
-		s.state = seaState{Mode: "dek", N: c.N, Y: .8, Gap: .8, Revision: f.Revision + 1}
-		s.vx, s.vy, s.vz = 0, 0, 0
-		s.input = seaCommand{}
-		s.pilot = ""
+		s.n, s.t, s.stopped = c.N, 0, false
+		s.revision++
+		s.last = now
+		clear(s.pilots)
+		clear(s.found)
+		return true
 	case "start":
-		if f.Mode != "dek" {
-			return false
-		}
-		f.Mode = "vlucht"
-		f.Y = 4
-		f.Gap = 4 - seaFloor(f.X, f.Z, f.T, 0, 0)
-		s.pilot = c.Client
-		s.heartbeat = now
+		return !s.stopped && s.takeoff(c.Client, now)
+	}
+	pilot := s.pilots[c.Client]
+	if s.stopped || pilot == nil || pilot.Mode != "vlucht" {
+		return false
+	}
+	switch c.Action {
 	case "input":
-		if f.Mode != "vlucht" || s.pilot != c.Client || math.Abs(c.X) > 1 || math.Abs(c.Y) > 1 || math.Abs(c.Z) > 1 || math.Abs(c.Yaw) > 1 {
+		if math.Abs(c.X) > 1 || math.Abs(c.Y) > 1 || math.Abs(c.Z) > 1 || math.Abs(c.Yaw) > 1 {
 			return false
 		}
-		s.input = c
-		s.heartbeat = now
+		pilot.input = c
+		pilot.heartbeat = now
 	case "fault":
-		if f.Mode != "vlucht" {
-			return false
-		}
 		switch c.Fault {
 		case "wind", "regen", "batterij":
-			f.Mode = "terugkeer"
+			pilot.Mode = "terugkeer"
 		case "telemetrie":
-			f.Mode = "onbekend"
+			pilot.Mode = "onbekend"
 		default:
 			return false
 		}
-		f.Fault = c.Fault
-		s.input = seaCommand{}
+		pilot.Fault = c.Fault
+		pilot.input = seaCommand{}
+	case "photo":
+		for _, target := range seaTargets {
+			if target.ID == c.Target && !s.found[target.ID] && canPhotograph(pilot.seaPose, target) {
+				s.found[target.ID] = true
+				return true
+			}
+		}
+		return false
 	default:
 		return false
 	}
 	return true
 }
+
+func (s *seaRoom) frame(client string, now time.Time) seaState {
+	f := seaState{
+		seaPlayer: seaPlayer{seaPose: seaPose{Mode: "dek", Y: seaWave(0, 0, s.t) + .8, Gap: .8}},
+		N:         s.n,
+		T:         s.t,
+		Revision:  s.revision,
+		Peers:     make([]seaPlayer, 0, len(s.pilots)),
+		Found:     make([]string, 0, len(s.found)),
+		CanReset:  s.canReset(),
+	}
+	if s.stopped {
+		f.Mode = "stil"
+	}
+	for id, pilot := range s.pilots {
+		if id == client {
+			pilot.lastSeen = now
+			f.seaPlayer = pilot.seaPlayer
+		} else {
+			f.Peers = append(f.Peers, pilot.seaPlayer)
+		}
+	}
+	for _, target := range seaTargets {
+		if s.found[target.ID] {
+			f.Found = append(f.Found, target.ID)
+		}
+	}
+	return f
+}
+
 func (s *seaRoom) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	var c seaCommand
+	client := r.Header.Get("X-Getij-Client")
 	if r.Method == http.MethodPost {
 		u, err := url.Parse(r.Header.Get("Origin"))
 		if err != nil || (r.Header.Get("Origin") != "" && u.Host != r.Host) || strings.Split(r.Header.Get("Content-Type"), ";")[0] != "application/json" {
-			http.Error(w, "herkomst", 403)
+			http.Error(w, "herkomst", http.StatusForbidden)
 			return
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&c) != nil {
-			http.Error(w, "opdracht", 400)
+			http.Error(w, "opdracht", http.StatusBadRequest)
 			return
 		}
+		client = c.Client
 	} else if r.Method != http.MethodGet {
-		http.Error(w, "methode", 405)
+		http.Error(w, "methode", http.StatusMethodNotAllowed)
 		return
 	}
 	s.Lock()
 	defer s.Unlock()
 	now := time.Now()
 	s.advance(now)
-	if r.Method == http.MethodPost && !s.apply(c, now) {
-		http.Error(w, "vlucht gewijzigd", 409)
-		return
-	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(s.state)
+	if r.Method == http.MethodPost && !s.apply(c, now) {
+		w.WriteHeader(http.StatusConflict)
+	}
+	json.NewEncoder(w).Encode(s.frame(client, now))
 }

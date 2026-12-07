@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-//go:embed index.html bos.html style.css ocean.html ocean.css hardware.html src/hardware.mjs src/sea.mjs src/sea-physics.mjs src/demo.mjs src/world.mjs src/flight-safety.mjs
+//go:embed index.html bos.html style.css ocean.html ocean.css hardware.html src/hardware.mjs src/sea.mjs src/sea-physics.mjs src/rescue-targets.json src/demo.mjs src/world.mjs src/flight-safety.mjs
 var assets embed.FS
 
 type drone struct {
@@ -284,7 +284,7 @@ func main() {
 			r.sea.tick()
 		}
 	}()
-	log.Printf("Boswacht op %s", *addr)
+	log.Printf("Getij op %s", *addr)
 	server := http.Server{Addr: *addr, Handler: withHardware(r.handler(), hw), ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(server.ListenAndServe())
 }
