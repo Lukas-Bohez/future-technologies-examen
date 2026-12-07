@@ -1,0 +1,5 @@
+{
+  "uitleg": "Spelgrenzen voor de vrije hoogte onder de drone, in meter. Eén bron voor de browser (src/sea-physics.mjs), de server (sea_room.go) en de golfwacht (hardware/golfwacht/wacht.go). Elke kant heeft een test die controleert dat zijn constanten hiermee overeenkomen. Spelwaarden, geen fabrieksgegevens.",
+  "begrenzer": 1.2,
+  "waarschuwing": 1.85
+}

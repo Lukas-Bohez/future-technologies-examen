@@ -46,3 +46,4 @@ GitHub Actions (`.github/workflows/test.yml`) draait al deze tests bij elke push
 - Schrijf code-opmerkingen, commits en documentatie in het Nederlands. Namen in de code mogen Engels zijn.
 - Draai `npm test` en `go test ./...` voor je pusht. Push klein en vaak, zodat de anderen kunnen meekijken.
 - Benoem simulatiegrenzen als spelwaarden. Link bij eigenschappen van echte toestellen en zenders naar de documentatie van de fabrikant.
+- De grenzen voor vrije hoogte (begrenzer 1,2 m, waarschuwing 1,85 m) staan in `src/zee-grenzen.json`. Browser, server en golfwacht hebben elk een test die controleert dat hun constanten daarmee overeenkomen: pas ze overal samen aan.

@@ -14,6 +14,15 @@ import (
 
 const seaMaxPilots = 8
 
+// Spelgrenzen voor de vrije hoogte, in meter: de begrenzer houdt de drone
+// minstens seaBegrenzer boven water en grond, onder seaWaarschuwing waarschuwt
+// het scherm. Dezelfde waarden gelden in de browser en de golfwacht; de bron
+// is src/zee-grenzen.json (zie zee_grenzen_test.go).
+const (
+	seaBegrenzer    = 1.2
+	seaWaarschuwing = 1.85
+)
+
 type seaPose struct {
 	Mode             string
 	X, Y, Z, Gap     float64
@@ -152,7 +161,7 @@ func (p *seaPilot) clearanceForecast(t float64, people []seaTarget, weather seaW
 		seconds := float64(step) * .125
 		x, z, _ := seaCoast.limitFlight(p.X+p.vx*seconds, p.Z+p.vz*seconds)
 		y := math.Min(seaCoast.Ceiling, p.Y+p.vy*seconds)
-		if y-seaFloor(x, p.Y, z, t+seconds, p.Pitch, p.Roll, people, weather) < 1.2 || seaCoast.blocked(x, y, z) {
+		if y-seaFloor(x, p.Y, z, t+seconds, p.Pitch, p.Roll, people, weather) < seaBegrenzer || seaCoast.blocked(x, y, z) {
 			return seconds
 		}
 	}
@@ -278,9 +287,9 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 		p.Assisted = true
 	}
 	floor := seaFloor(p.X, previous.Y, p.Z, t, p.Pitch, p.Roll, people, weather)
-	p.Warning = requested-floor < 1.85
-	p.Intervening = requested < floor+1.2
-	p.Y = math.Max(requested, floor+1.2)
+	p.Warning = requested-floor < seaWaarschuwing
+	p.Intervening = requested < floor+seaBegrenzer
+	p.Y = math.Max(requested, floor+seaBegrenzer)
 	p.Gap = p.Y - floor
 	if p.Mode == "vlucht" && !p.Intervening {
 		p.AlertIn = p.clearanceForecast(t, people, weather)
@@ -397,7 +406,7 @@ func (s *seaRoom) takeoff(client string, now time.Time) bool {
 	}
 	slot, x, z := s.availableDeck()
 	floor := seaFloor(x, 4, z, s.t, 0, 0, s.people, s.weather)
-	y := math.Max(4, floor+1.2)
+	y := math.Max(4, floor+seaBegrenzer)
 	s.pilots[client] = &seaPilot{
 		seaPlayer: seaPlayer{
 			seaPose: seaPose{Mode: "vlucht", X: x, Y: y, Z: z, Gap: y - floor},

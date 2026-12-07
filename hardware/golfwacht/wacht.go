@@ -44,8 +44,9 @@ var failsafeNamen = [...]string{"geen", "stilhangen", "terugkeren", "landen", "m
 func (f Failsafe) String() string { return failsafeNamen[f] }
 
 // Grenzen voor de vrije hoogte, in spelmeter tussen romp en hoogste watertegel.
-// Spelparameters uit src/sea-physics.mjs: de begrenzer houdt 1,2 vrij en de
-// demo waarschuwt onder 1,2 + 0,65.
+// Spelparameters uit src/zee-grenzen.json, dezelfde als in de browser en de
+// server (grenzen_test.go bewaakt dat): de begrenzer houdt 1,2 vrij en het
+// scherm waarschuwt onder 1,85.
 // Golfzone vergelijkt met de vrije hoogte boven de hoogst mogelijke golf: onder
 // 1,2 kan zo'n golf de begrenzer raken.
 type Grenzen struct {
