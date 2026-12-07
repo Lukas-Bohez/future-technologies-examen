@@ -1,0 +1,26 @@
+{
+  "name": "boswacht",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Veilige dronezwerm in de browser: 1000 drones, echte failsafes, voxelwereld.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test \"src/**/*.test.ts\" \"src/**/*.test.mjs\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@babylonjs/core": "9.37.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  }
+}
