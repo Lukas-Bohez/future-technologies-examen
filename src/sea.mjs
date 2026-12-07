@@ -10,6 +10,7 @@ import {autonomousDrones,beachVisitors,buildVisitors,stepAutonomousDrone,stepBea
 import {createSwarm,stepSwarm,swarmReport} from './swarm.mjs';
 import {balloonsAt,birdsAt} from './hazards.mjs';
 import {weatherActive,weatherStrength} from './sea-weather.mjs';
+import {advanceScoutSearch,scoutPose,startScoutSearch} from './sea-search.mjs';
 import {buildHazards} from './hazards-view.mjs';
 
 const el = id => document.getElementById(id);
@@ -452,29 +453,26 @@ function launch(B) {
     const sites=SEARCH_SITES.filter(site=>site.sector!==lastSearchSector);
     const site=sites[crypto.getRandomValues(new Uint32Array(1))[0]%sites.length];
     lastSearchSector=site.sector;
-    search={X:site.x,Y:coastHeight(site.x,site.z)+.5,Z:site.z,ScoutX:-26,Scouting:true,Hint:'',Found:false};
+    search=startScoutSearch(site);
     say('Zoek de groene fles tussen strand en duinen. De verkenner vliegt de kust af.');
   }
   function updateSearch(dt){
     const onHold=weatherActive(weather,t);
     if(search?.Scouting&&!shared&&state!=='stil'){
-      if(onHold)search.ScoutX=Math.max(-26,search.ScoutX-dt*4);
-      else{
-        search.ScoutX=Math.min(26,search.ScoutX+dt*4);
-        if(search.ScoutX>=search.X)search.Hint=lastSearchSector;
-        if(search.ScoutX===26)search.Scouting=false;
-      }
+      advanceScoutSearch(search,dt,t,onHold,waveAt);
     }
     bottle.setEnabled(Boolean(search));
     scout.setEnabled(Boolean(search?.Scouting));
     if(search){
       bottle.position.set(search.X,search.Y,search.Z);
-      const scoutAltitude=onHold?Math.min(10,coastHeight(-26,44)+.35+Math.max(0,search.ScoutX+26)):10;
-      scout.position.set(search.ScoutX,scoutAltitude,44);
+      const {x,y,z,yaw}=scoutPose(search.ScoutX,onHold);
+      scout.position.set(x,y,z);
+      scout.rotation.y=yaw;
     }
     const info=el('search-info');
     info.hidden=!search;
-    const status=search?.Found?'Waterfles gevonden':onHold?'Zoektocht wacht op vliegweer':search?.Hint?'Verkenner: kijk bij '+search.Hint:'Verkenner zoekt langs de kust';
+    const status=search?.Found?'Waterfles gevonden':onHold&&search?.Scouting?'Zoektocht wacht op vliegweer':search?.Hint?'Verkenner: kijk bij '+search.Hint:
+      search?.Scouting?'Verkenner scant de kust met zijn camera':'Verkenner heeft de fles nog niet gezien';
     if(info.textContent!==status)info.textContent=status;
     el('search-start').disabled=state!=='vlucht'||(shared&&!online)||Boolean(search&&!search.Found)
       ||pending?.action==='search'||sending?.action==='search';

@@ -27,7 +27,7 @@ De kust loopt door naar nieuwe gebieden met terrein en obstakels. De zendboei be
 
 Vlieg van beide kanten door het midden van een gele hoepel. Na elke geldige passage verschijnt een nieuwe hoepel op een andere plek. In multiplayer delen de spelers de teller. De vlieghulp remt voor stammen, wanden en plafonds. In de grot kun je onder het dak door.
 
-Met **Start fleszoektocht** stuur je tijdens de vlucht een verkenner langs de kust. Zoek ondertussen zelf naar de groene fles. Zodra de verkenner de fles spot, meldt hij een sector. Richt je drone van dichtbij op de fles en druk op **F**. In multiplayer delen de spelers dezelfde zoekopdracht. Na een geslaagde foto kun je opnieuw zoeken op een andere plek.
+Met **Start fleszoektocht** stuur je tijdens de vlucht een verkenner langs de kust. Zoek ondertussen zelf naar de groene fles. De verkenner meldt een sector zodra de fles binnen zijn gesimuleerde camerakader blijft en vrij zichtbaar is. Bij slecht weer vliegt hij terug. Breng de fles binnen 18 spelmeter in je eigen cockpitbeeld en druk op **F**. In multiplayer delen de spelers dezelfde zoekopdracht. Na een geslaagde foto kun je opnieuw zoeken op een andere plek.
 
 ## Lokaal met Go
 

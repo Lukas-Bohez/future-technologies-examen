@@ -431,7 +431,9 @@ func TestZoektochtMetVerkenner(t *testing.T) {
 		t.Fatal("zoektocht kan niet starten of wordt dubbel gestart")
 	}
 	chosen := room.search.Site
-	room.search.advance(15, false)
+	for i := 1; i <= 300 && room.search.Scouting; i++ {
+		room.search.advance(.05, float64(i)*.05, seaWeather{})
+	}
 	if f := room.frame("meekijker", now); f.Search == nil || f.Search.Hint != chosen {
 		t.Fatalf("sectormelding ontbreekt: %+v", f.Search)
 	}
@@ -448,6 +450,32 @@ func TestZoektochtMetVerkenner(t *testing.T) {
 	pilot.Action = "search"
 	if !room.apply(pilot, now) || room.search.Site == chosen {
 		t.Fatal("nieuwe zoektocht heeft geen nieuwe locatie")
+	}
+}
+
+func TestVerkennerBevestigtAlleenWatZijnCameraZiet(t *testing.T) {
+	for _, site := range seaCoast.SearchSites {
+		search := seaSearch{Site: site.Sector, X: site.X, Y: seaCoast.ground(site.X, site.Z) + .5, Z: site.Z,
+			ScoutX: -26, Scouting: true}
+		search.advance(.05, .05, seaWeather{})
+		if search.Hint != "" {
+			t.Fatal("één waarneming mag geen sectormelding geven")
+		}
+		for i := 2; i <= 300 && search.Hint == ""; i++ {
+			search.advance(.05, float64(i)*.05, seaWeather{})
+		}
+		if search.Hint != site.Sector || search.ScoutX >= search.X {
+			t.Fatalf("geen camerabevestiging vóór passage bij %s: %+v", site.Sector, search)
+		}
+	}
+	search := seaSearch{Site: "proef", X: -6, Y: 2, Z: 44, ScoutX: 8, Scouting: true, visibleFor: .3}
+	search.advance(.1, 0, seaWeather{})
+	if search.Hint != "" || search.visibleFor != 0 {
+		t.Fatal("voorbijvliegen mag de fles achter de camera niet zichtbaar maken")
+	}
+	search.advance(.1, .1, seaWeather{Kind: "regen"})
+	if search.Hint != "" || search.ScoutX >= 8.4 {
+		t.Fatal("bij regen moet de verkenner terugkeren")
 	}
 }
 

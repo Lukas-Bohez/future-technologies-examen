@@ -415,7 +415,7 @@ func (s *seaRoom) advance(now time.Time) {
 		dt := math.Min(.05, elapsed)
 		elapsed -= dt
 		s.t += dt
-		s.search.advance(dt, s.weather.active(s.t))
+		s.search.advance(dt, s.t, s.weather)
 		for _, pilot := range s.pilots {
 			previous := pilot.seaPose
 			ring, next := pilot.Ring, pilot.courseNext

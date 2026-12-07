@@ -16,7 +16,10 @@ type seaSearch struct {
 	ScoutX     float64
 	Scouting   bool
 	Found      bool
+	visibleFor float64
 }
+
+const scoutScanTime = .35
 
 func startSeaSearch(previous seaSearch) seaSearch {
 	sites := seaCoast.SearchSites
@@ -29,17 +32,26 @@ func startSeaSearch(previous seaSearch) seaSearch {
 		ScoutX: -26, Scouting: true}
 }
 
-func (s *seaSearch) advance(dt float64, returning bool) {
+func (s *seaSearch) advance(dt, t float64, weather seaWeather) {
 	if !s.Scouting {
 		return
 	}
-	if returning {
+	if weather.active(t) {
 		s.ScoutX = math.Max(-26, s.ScoutX-dt*4)
+		s.visibleFor = 0
 		return
 	}
 	s.ScoutX = math.Min(26, s.ScoutX+dt*4)
-	if s.ScoutX >= s.X {
-		s.Hint = s.Site
+	if s.Hint == "" {
+		pose := seaPose{X: s.ScoutX, Y: 10, Z: 44, Yaw: math.Pi / 2, Pitch: .55}
+		if cockpitCanFrame(pose, s.X, s.Y, s.Z, 16.0/9, t, weather) {
+			s.visibleFor += dt
+		} else {
+			s.visibleFor = 0
+		}
+		if s.visibleFor >= scoutScanTime {
+			s.Hint = s.Site
+		}
 	}
 	if s.ScoutX == 26 {
 		s.Scouting = false
