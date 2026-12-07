@@ -16,7 +16,7 @@ De server gebruikt voor de DJI dezelfde piloot als voor de Tello (`internal/tell
 | Onderdeel | Stand |
 |---|---|
 | Server-kant | Gebouwd en getest met een nep-app (`dji_bridge_test.go`). |
-| Android-app | Bestaat nog niet. Een geteste referentie in Go (`internal/djiapp`) doet precies wat de app moet doen. Hieronder staan het protocol en een schets. |
+| Android-app | MSDK-koppeling staat open. De Go-referentie (`internal/djiapp`) oefent protocol, deadlines en lokale landing met een gesimuleerde Mini. |
 | Proef met een echte Mini | Nog niet gebeurd. |
 
 ## Starten
@@ -41,6 +41,8 @@ Elke aanvraag van de app draagt de header `Authorization: Bearer <token>`.
 | `POST /api/hardware/dji/ack` | `{"seq": 7, "reply": "ok"}` of `{"seq": 7, "reply": "error motorstop geweigerd"}` → `204`, of `410` als het commando al verlopen is | Na elk commando met `need_ack`. |
 
 De uitvoeringsdeadline telt vanaf het inplannen op de server. Opstijgen verloopt na twee seconden en een stickstand na een halve seconde. De app vergelijkt `deadline_unix_ms` vlak voor uitvoering met de gesynchroniseerde systeemklok. Bij een verstreken of ontbrekende deadline wordt een opstijg- of stuurcommando overgeslagen. Als een antwoord nodig is, stuurt de app `error deadline verstreken`. Verbinding en actuele veiligheidsstatus worden ook vlak voor uitvoering gecontroleerd. Een landingsopdracht trekt nog wachtende opstijg- en stuurcommando's in. Een noodstop vervangt alle nog wachtende opdrachten en heeft zelf geen uitvoeringsdeadline.
+
+De Go-referentie gebruikt korte polls. Valt de serververbinding langer dan twee seconden weg, dan vraagt de client rechtstreeks een landing aan zolang het toestel nog bereikbaar is. Nieuwe opstijg- en stuurcommando's blijven geweigerd nadat de verbinding terugkomt. De sessie kan na controle op de grond opnieuw gestart worden. Dit gedrag moet nog op Android en met de zender getest worden.
 
 **Wachtrij:**
 

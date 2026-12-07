@@ -118,8 +118,8 @@ func (a *App) Poll(ctx context.Context, wait time.Duration) ([]Cmd, error) {
 // Een leeg antwoord betekent: niets terugsturen (rc zonder bevestiging).
 func (a *App) Execute(c Cmd) string {
 	// Opstijgen en sturen hebben een deadline. Te laat of geen deadline: overslaan.
-	if c.Cmd == "takeoff" || strings.HasPrefix(c.Cmd, "rc ") {
-		if c.DeadlineUnixMS == 0 || a.now().UnixMilli() > c.DeadlineUnixMS {
+	if isMovement(c) {
+		if c.DeadlineUnixMS == 0 || a.now().UnixMilli() >= c.DeadlineUnixMS {
 			a.logf("#%d %s overgeslagen: deadline verstreken", c.Seq, c.Cmd)
 			return ack(c, "error deadline verstreken")
 		}
@@ -140,6 +140,9 @@ func (a *App) Execute(c Cmd) string {
 			// Motorstop geweigerd: dan minstens meteen landen, en dat melden.
 			landErr := a.Craft.Land()
 			a.logf("#%d motorstop geweigerd (%v), landing gevraagd (%v)", c.Seq, err, landErr)
+			if landErr != nil {
+				return ack(c, "error motorstop en landing geweigerd")
+			}
 			return ack(c, "error motorstop geweigerd, landing gestart")
 		}
 	case strings.HasPrefix(c.Cmd, "rc "):
@@ -160,6 +163,10 @@ func (a *App) Execute(c Cmd) string {
 	}
 	a.logf("#%d %s: ok", c.Seq, c.Cmd)
 	return ack(c, "ok")
+}
+
+func isMovement(c Cmd) bool {
+	return c.Cmd == "takeoff" || strings.HasPrefix(c.Cmd, "rc ")
 }
 
 func ack(c Cmd, reply string) string {
@@ -202,22 +209,51 @@ func (a *App) Run(ctx context.Context) error {
 		}
 	}()
 	defer wg.Wait()
+	const controlTimeout = 2 * time.Second
+	var lastPoll, nextLandingAttempt time.Time
+	controlLost, landingAccepted := false, false
 	for ctx.Err() == nil {
-		cmds, err := a.Poll(ctx, 10*time.Second)
-		if err != nil {
-			if ctx.Err() != nil {
-				break
+		pollCtx, cancel := context.WithTimeout(ctx, time.Second)
+		cmds, err := a.Poll(pollCtx, 500*time.Millisecond)
+		cancel()
+		if ctx.Err() != nil {
+			break
+		}
+		now := a.now()
+		if !controlLost && !lastPoll.IsZero() && now.Sub(lastPoll) >= controlTimeout {
+			controlLost = true
+			a.logf("serververbinding weg: besturing vergrendeld")
+		}
+		if controlLost && !landingAccepted && a.Craft.Connected() && !now.Before(nextLandingAttempt) {
+			nextLandingAttempt = now.Add(time.Second)
+			if landingErr := a.Craft.Land(); landingErr == nil {
+				landingAccepted = true
+				a.logf("lokale landingsaanvraag aanvaard")
+			} else {
+				a.logf("lokale landing geweigerd: %v", landingErr)
 			}
+		}
+		if err != nil {
 			a.logf("ophalen: %v", err)
 			select {
 			case <-ctx.Done():
-			case <-time.After(500 * time.Millisecond):
+			case <-time.After(250 * time.Millisecond):
 			}
 			continue
 		}
+		lastPoll = now
 		for _, c := range cmds {
-			if reply := a.Execute(c); reply != "" {
-				if err := a.Ack(ctx, c.Seq, reply); err != nil && ctx.Err() == nil {
+			var reply string
+			if controlLost && isMovement(c) {
+				reply = ack(c, "error besturing vergrendeld na verbindingsverlies")
+			} else {
+				reply = a.Execute(c)
+			}
+			if reply != "" {
+				ackCtx, cancelAck := context.WithTimeout(ctx, time.Second)
+				err := a.Ack(ackCtx, c.Seq, reply)
+				cancelAck()
+				if err != nil && ctx.Err() == nil {
 					a.logf("ack #%d: %v", c.Seq, err)
 				}
 			}

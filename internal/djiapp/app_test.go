@@ -2,6 +2,10 @@ package djiapp
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -24,6 +28,9 @@ func TestOpstijgenEnkelVoorDeDeadline(t *testing.T) {
 	if r := app.Execute(Cmd{Seq: 2, Cmd: "takeoff", NeedAck: true, DeadlineUnixMS: deadline(*now, -time.Millisecond)}); r != "error deadline verstreken" {
 		t.Fatalf("te laat: %q", r)
 	}
+	if r := app.Execute(Cmd{Seq: 2, Cmd: "takeoff", NeedAck: true, DeadlineUnixMS: now.UnixMilli()}); r != "error deadline verstreken" {
+		t.Fatalf("precies op de deadline geweigerd verwacht: %q", r)
+	}
 	if craft.Height() != 0 {
 		t.Fatal("een verlopen opstijgcommando mocht niets doen")
 	}
@@ -32,6 +39,68 @@ func TestOpstijgenEnkelVoorDeDeadline(t *testing.T) {
 	}
 	if craft.Height() == 0 {
 		t.Fatal("hoort te vliegen")
+	}
+}
+
+func TestServerWegLandtLokaalEnVergrendeltBesturing(t *testing.T) {
+	var phase atomic.Int32
+	acks := make(chan string, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/hardware/dji/telemetry":
+			w.WriteHeader(http.StatusNoContent)
+		case "/api/hardware/dji/commands":
+			switch {
+			case phase.CompareAndSwap(0, 1):
+				json.NewEncoder(w).Encode([]Cmd{{Seq: 1, Cmd: "takeoff", NeedAck: true, DeadlineUnixMS: time.Now().Add(time.Second).UnixMilli()}})
+			case phase.CompareAndSwap(2, 3):
+				json.NewEncoder(w).Encode([]Cmd{{Seq: 2, Cmd: "takeoff", NeedAck: true, DeadlineUnixMS: time.Now().Add(time.Second).UnixMilli()}})
+			default:
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+		case "/api/hardware/dji/ack":
+			var body struct{ Reply string }
+			if json.NewDecoder(r.Body).Decode(&body) != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			acks <- body.Reply
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer server.Close()
+	craft := NewSimCraft(80, nil)
+	app := &App{Server: server.URL, Craft: craft}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- app.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	expectAck := func(expected string) {
+		t.Helper()
+		select {
+		case reply := <-acks:
+			if reply != expected {
+				t.Fatalf("antwoord %q, verwacht %q", reply, expected)
+			}
+		case <-time.After(4 * time.Second):
+			t.Fatalf("antwoord %q ontbreekt", expected)
+		}
+	}
+	expectAck("ok")
+	if craft.Height() <= 0 {
+		t.Fatal("nepdrone is niet opgestegen")
+	}
+	end := time.Now().Add(4 * time.Second)
+	for craft.Height() > 0 && time.Now().Before(end) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if craft.Height() != 0 {
+		t.Fatal("nepdrone is niet lokaal geland tijdens de serverstoring")
+	}
+	phase.Store(2)
+	expectAck("error besturing vergrendeld na verbindingsverlies")
+	if craft.Height() != 0 {
+		t.Fatal("nepdrone is opnieuw opgestegen na herstel")
 	}
 }
 
