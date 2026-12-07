@@ -133,3 +133,11 @@ test('Een piloot remt bij een drone recht voor zich',()=>{
   assert.ok(p.trafficLimit);
   assert.ok(traffic[0].z-p.z>=1.7);
 });
+
+test('Een windstoot heeft hogere golftoppen en dooft uit',()=>{
+  const gust={Kind:'wind',Since:0};
+  let crest=0;
+  for(let x=-20;x<=20;x+=2)for(let z=-20;z<=20;z+=2)crest=Math.max(crest,wave(x,z,5,gust));
+  assert.ok(crest>3);
+  assert.equal(wave(4,-8,18,gust),wave(4,-8,18));
+});

@@ -4,3 +4,4 @@
 .toolbar{max-width:none;margin-bottom:12px}
 .toolbar-settings{display:flex;align-items:center;gap:14px;flex-wrap:wrap}@media(max-width:600px){.caption{top:auto;bottom:12px}.toolbar{gap:7px}.toolbar button{padding:7px 9px}}
 .ai-report{margin:12px 0}.ai-report summary{cursor:pointer;font-weight:650}.ai-report p{margin:6px 0 0}
+#rain:not([hidden]){position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(113deg,transparent 47%,#d1eff4 50%,transparent 53%),linear-gradient(108deg,transparent 48%,#c6e8f4 50%,transparent 52%);background-size:49px 65px,73px 87px;opacity:.19;animation:regen .48s linear infinite}@keyframes regen{to{background-position:-25px 65px,-26px 87px}}@media(prefers-reduced-motion:reduce){#rain:not([hidden]){animation:none}}

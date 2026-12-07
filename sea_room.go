@@ -33,6 +33,7 @@ type seaPlayer struct {
 	Course       int
 	Pattern      int
 	HomeX, HomeZ float64
+	VX, VZ       float64
 }
 
 type seaState struct {
@@ -47,6 +48,7 @@ type seaState struct {
 	RoundAt  float64
 	CanReset bool
 	Search   *seaSearch
+	Weather  seaWeather
 }
 
 type seaCommand struct {
@@ -82,6 +84,7 @@ type seaRoom struct {
 	stopped  bool
 	last     time.Time
 	search   seaSearch
+	weather  seaWeather
 }
 
 func newSea(now time.Time) *seaRoom {
@@ -89,19 +92,13 @@ func newSea(now time.Time) *seaRoom {
 		round: 1, people: seaCoast.peopleForRound(1)}
 }
 
-func seaWave(x, z, t float64) float64 {
-	u := 2 * math.Floor(x/2+.5)
-	v := 2 * math.Floor(z/2+.5)
-	return math.Floor((1.6*math.Sin(.11*u+.16*v-t*1.1)+.65*math.Sin(.24*u-.08*v-t*.7))*5+.5) / 5
-}
-
 // Hoogste tegel onder de omhullende straal plus de afstand tot de romp.
-func seaFloor(x, y, z, t, pitch, roll float64, people []seaTarget) float64 {
+func seaFloor(x, y, z, t, pitch, roll float64, people []seaTarget, weather seaWeather) float64 {
 	const radius = 1.24
-	crest := seaCoast.floor(x, y, z, t, radius, people)
+	crest := seaCoast.floor(x, y, z, t, radius, people, weather)
 	for u := math.Floor((x-radius)/2 + .5); u <= math.Floor((x+radius)/2+.5); u++ {
 		for v := math.Floor((z-radius)/2 + .5); v <= math.Floor((z+radius)/2+.5); v++ {
-			crest = math.Max(crest, seaWave(u*2, v*2, t))
+			crest = math.Max(crest, weather.wave(u*2, v*2, t))
 		}
 	}
 	return crest + .24 + .86*(math.Abs(math.Sin(pitch))+math.Abs(math.Sin(roll)))
@@ -111,13 +108,19 @@ func (p *seaPilot) active() bool {
 	return p.Mode == "vlucht" || p.Mode == "terugkeer"
 }
 
+func (p *seaPilot) snapshot() seaPlayer {
+	pose := p.seaPlayer
+	pose.VX, pose.VZ = p.vx, p.vz
+	return pose
+}
+
 // Volg het snelheidstraject en bereken ook de golfhoogte van die toekomstige positie.
-func (p *seaPilot) clearanceForecast(t float64, people []seaTarget) float64 {
+func (p *seaPilot) clearanceForecast(t float64, people []seaTarget, weather seaWeather) float64 {
 	for step := 1; step <= 12; step++ {
 		seconds := float64(step) * .125
 		x, z, _ := seaCoast.limitFlight(p.X+p.vx*seconds, p.Z+p.vz*seconds)
 		y := math.Min(seaCoast.Ceiling, p.Y+p.vy*seconds)
-		if y-seaFloor(x, p.Y, z, t+seconds, p.Pitch, p.Roll, people) < 1.2 || seaCoast.blocked(x, y, z) {
+		if y-seaFloor(x, p.Y, z, t+seconds, p.Pitch, p.Roll, people, weather) < 1.2 || seaCoast.blocked(x, y, z) {
 			return seconds
 		}
 	}
@@ -157,7 +160,7 @@ func (p *seaPilot) assistForest(weight float64) {
 	}
 }
 
-func (p *seaPilot) advance(dt, t float64, people []seaTarget) {
+func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather) {
 	if p.courseNext > 0 && t >= p.courseNext {
 		p.Course++
 		p.Ring, p.courseNext = 0, 0
@@ -168,7 +171,7 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget) {
 		p.Pattern = pattern
 	}
 	if p.Mode == "geland" {
-		p.Y = seaWave(p.HomeX, p.HomeZ, t) + .8
+		p.Y = weather.wave(p.HomeX, p.HomeZ, t) + .8
 		return
 	}
 	if !p.active() {
@@ -180,18 +183,19 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget) {
 		p.vx, p.vy, p.vz = 0, 0, 0
 		dx, dz := p.HomeX-p.X, p.HomeZ-p.Z
 		distance := math.Hypot(dx, dz)
-		if distance <= 5*dt {
+		speed := 5 - 1.6*weather.strength(t)
+		if distance <= speed*dt {
 			p.X, p.Z = p.HomeX, p.HomeZ
-			deck := seaWave(p.X, p.Z, t) + .8
+			deck := weather.wave(p.X, p.Z, t) + .8
 			p.Y = math.Max(deck, p.Y-.8*dt)
-			p.Gap = math.Max(0, p.Y-seaFloor(p.X, p.Y, p.Z, t, 0, 0, people))
+			p.Gap = math.Max(0, p.Y-seaFloor(p.X, p.Y, p.Z, t, 0, 0, people, weather))
 			p.Warning = false
 			if p.Y == deck {
 				p.Mode = "geland"
 			}
 			return
 		}
-		p.returnStep(dx, dz, dt)
+		p.returnStep(dx, dz, dt, speed)
 	}
 	dx, dz := p.input.X, p.input.Z
 	norm := math.Max(1, math.Hypot(dx, dz))
@@ -224,13 +228,13 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget) {
 		}
 		p.Assisted = true
 	}
-	floor := seaFloor(p.X, previous.Y, p.Z, t, p.Pitch, p.Roll, people)
+	floor := seaFloor(p.X, previous.Y, p.Z, t, p.Pitch, p.Roll, people, weather)
 	p.Warning = requested-floor < 1.85
 	p.Intervening = requested < floor+1.2
 	p.Y = math.Max(requested, floor+1.2)
 	p.Gap = p.Y - floor
 	if p.Mode == "vlucht" && !p.Intervening {
-		p.AlertIn = p.clearanceForecast(t, people)
+		p.AlertIn = p.clearanceForecast(t, people, weather)
 	} else {
 		p.AlertIn = 0
 	}
@@ -242,12 +246,12 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget) {
 	}
 }
 
-func (p *seaPilot) returnStep(dx, dz, dt float64) {
+func (p *seaPilot) returnStep(dx, dz, dt, speed float64) {
 	if p.Y < 9 && p.Z > 60 && p.Z < 72 && math.Abs(p.X) < 3 {
 		dx, dz = -p.X*.75, 60-p.Z
 	}
 	heading := math.Atan2(dx, dz)
-	step := math.Min(5*dt, math.Hypot(dx, dz))
+	step := math.Min(speed*dt, math.Hypot(dx, dz))
 	for _, detour := range []float64{0, .8, -.8, 1.4, -1.4} {
 		x, z, _ := seaCoast.limitFlight(p.X+math.Sin(heading+detour)*step, p.Z+math.Cos(heading+detour)*step)
 		if !seaCoast.blocked(x, p.Y, z) {
@@ -279,7 +283,7 @@ func (s *seaRoom) advance(now time.Time) {
 		dt := math.Min(.05, elapsed)
 		elapsed -= dt
 		s.t += dt
-		s.search.advance(dt)
+		s.search.advance(dt, s.weather.active(s.t))
 		if s.next > 0 && s.t >= s.next {
 			s.round++
 			s.next = 0
@@ -290,7 +294,7 @@ func (s *seaRoom) advance(now time.Time) {
 		for _, pilot := range s.pilots {
 			previous := pilot.seaPose
 			ring, next := pilot.Ring, pilot.courseNext
-			pilot.advance(dt, s.t, s.people)
+			pilot.advance(dt, s.t, s.people, s.weather)
 			pilot.TrafficLimit = false
 			if !pilot.active() {
 				continue
@@ -331,14 +335,14 @@ func (s *seaRoom) canReset() bool {
 }
 
 func (s *seaRoom) takeoff(client string, now time.Time) bool {
-	if s.pilots[client] != nil || len(s.pilots) >= seaMaxPilots {
+	if s.weather.active(s.t) || s.pilots[client] != nil || len(s.pilots) >= seaMaxPilots {
 		return false
 	}
 	if len(s.pilots) == 0 && s.round == 1 && s.rescued == 0 {
 		s.roundAt = s.t
 	}
 	slot, x, z := s.availableDeck()
-	floor := seaFloor(x, 4, z, s.t, 0, 0, s.people)
+	floor := seaFloor(x, 4, z, s.t, 0, 0, s.people, s.weather)
 	y := math.Max(4, floor+1.2)
 	s.pilots[client] = &seaPilot{
 		seaPlayer: seaPlayer{
@@ -373,10 +377,10 @@ func (s *seaRoom) availableDeck() (int, float64, float64) {
 	return -1, 0, -14
 }
 
-func canPhotograph(p seaPose, target seaTarget, t float64) bool {
+func canPhotograph(p seaPose, target seaTarget, t float64, weather seaWeather) bool {
 	dx, dz := target.X-p.X, target.Z-p.Z
 	distance := math.Hypot(dx, dz)
-	height := p.Y - target.head(t)
+	height := p.Y - target.head(t, weather)
 	return height >= seaCoast.Camera.MinHeight && height <= seaCoast.Camera.MaxHeight && distance >= 2 && distance <= 19 &&
 		(dx*math.Sin(p.Yaw)+dz*math.Cos(p.Yaw))/distance >= math.Cos(math.Pi/8)
 }
@@ -410,6 +414,7 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		s.roundAt = 0
 		s.people = seaCoast.peopleForRound(1)
 		s.search = seaSearch{}
+		s.weather = seaWeather{}
 		s.revision++
 		s.last = now
 		clear(s.pilots)
@@ -441,7 +446,16 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		s.search.Found, s.search.Scouting = true, false
 	case "fault":
 		switch c.Fault {
-		case "wind", "regen", "batterij":
+		case "wind", "regen":
+			s.weather = seaWeather{Kind: c.Fault, Since: s.t}
+			for _, drone := range s.pilots {
+				if drone.Mode == "vlucht" {
+					drone.Mode, drone.Fault = "terugkeer", c.Fault
+					drone.input = seaCommand{}
+				}
+			}
+			return true
+		case "batterij":
 			pilot.Mode = "terugkeer"
 		case "telemetrie":
 			pilot.Mode = "onbekend"
@@ -455,7 +469,7 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 			return false
 		}
 		for _, target := range s.people {
-			if target.ID == c.Target && !s.found[target.ID] && s.t-s.roundAt >= float64(target.ID-1)*3 && canPhotograph(pilot.seaPose, target, s.t) {
+			if target.ID == c.Target && !s.found[target.ID] && s.t-s.roundAt >= float64(target.ID-1)*3 && canPhotograph(pilot.seaPose, target, s.t, s.weather) {
 				s.found[target.ID] = true
 				s.rescued++
 				if len(s.found) == len(s.people) {
@@ -474,7 +488,7 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 func (s *seaRoom) frame(client string, now time.Time) seaState {
 	_, x, z := s.availableDeck()
 	f := seaState{
-		seaPlayer: seaPlayer{seaPose: seaPose{Mode: "dek", X: x, Y: seaWave(x, z, s.t) + .8, Z: z, Gap: .8},
+		seaPlayer: seaPlayer{seaPose: seaPose{Mode: "dek", X: x, Y: s.weather.wave(x, z, s.t) + .8, Z: z, Gap: .8},
 			Slot: -1, HomeX: x, HomeZ: z},
 		N:        s.n,
 		T:        s.t,
@@ -485,6 +499,7 @@ func (s *seaRoom) frame(client string, now time.Time) seaState {
 		Rescued:  s.rescued,
 		RoundAt:  s.roundAt,
 		CanReset: s.canReset(),
+		Weather:  s.weather,
 	}
 	if s.stopped {
 		f.Mode = "stil"
@@ -497,9 +512,9 @@ func (s *seaRoom) frame(client string, now time.Time) seaState {
 	for id, pilot := range s.pilots {
 		if id == client {
 			pilot.lastSeen = now
-			f.seaPlayer = pilot.seaPlayer
+			f.seaPlayer = pilot.snapshot()
 		} else {
-			f.Peers = append(f.Peers, pilot.seaPlayer)
+			f.Peers = append(f.Peers, pilot.snapshot())
 		}
 	}
 	for _, target := range s.people {

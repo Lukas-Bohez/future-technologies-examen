@@ -157,13 +157,13 @@ func TestUitvalVanEenPilootLaatDeAndereDoorvliegen(t *testing.T) {
 
 func TestZeeWaarschuwtVoordatDeDroneWordtBegrensd(t *testing.T) {
 	pilot := seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Mode: "vlucht", X: 0, Y: 7.5, Z: 65}}, vy: -2}
-	pilot.advance(0, 0, seaCoast.People)
+	pilot.advance(0, 0, seaCoast.People, seaWeather{})
 	if pilot.AlertIn <= 0 || pilot.AlertIn > 1.5 || pilot.Warning || pilot.Intervening || pilot.Y != 7.5 {
 		t.Fatalf("vroegtijdige waarschuwing ontbreekt: %+v", pilot.seaPose)
 	}
 	pilot.input.Y = -1
 	for i := 0; i < 100; i++ {
-		pilot.advance(1.0/60, float64(i)/60, seaCoast.People)
+		pilot.advance(1.0/60, float64(i)/60, seaCoast.People, seaWeather{})
 	}
 	if !pilot.Intervening {
 		t.Fatal("hoogtebeveiliging grijpt niet in")
@@ -188,7 +188,7 @@ func TestReddingsmissieLooptDoor(t *testing.T) {
 func TestBosringEnVlieghulp(t *testing.T) {
 	ring := seaCoast.Rings[0]
 	p := seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Mode: "vlucht", X: ring.X, Y: ring.Y, Z: ring.Z - .1}}, vz: 4}
-	p.advance(.05, 0, seaCoast.People)
+	p.advance(.05, 0, seaCoast.People, seaWeather{})
 	if p.Ring != 1 || !p.Assisted {
 		t.Fatalf("ringpassage of assistentie ontbreekt: %+v", p.seaPlayer)
 	}
@@ -198,7 +198,7 @@ func TestGedeeldeGrotEnZendergrens(t *testing.T) {
 	p := seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Mode: "vlucht", X: 0, Y: 6.7, Z: 60.5}, Ring: 2, Course: 1, Pattern: 1}}
 	p.input.Z = 1
 	for i := 0; i < 150; i++ {
-		p.advance(.02, float64(i)*.02, seaCoast.People)
+		p.advance(.02, float64(i)*.02, seaCoast.People, seaWeather{})
 		if seaCoast.blocked(p.X, p.Y, p.Z) || p.Y >= 9 {
 			t.Fatalf("grot onbruikbaar: %+v", p.seaPose)
 		}
@@ -241,7 +241,7 @@ func TestZoektochtMetVerkenner(t *testing.T) {
 		t.Fatal("zoektocht kan niet starten of wordt dubbel gestart")
 	}
 	chosen := room.search.Site
-	room.search.advance(15)
+	room.search.advance(15, false)
 	if f := room.frame("meekijker", now); f.Search == nil || f.Search.Hint != chosen {
 		t.Fatalf("sectormelding ontbreekt: %+v", f.Search)
 	}
@@ -257,5 +257,26 @@ func TestZoektochtMetVerkenner(t *testing.T) {
 	pilot.Action = "search"
 	if !room.apply(pilot, now) || room.search.Site == chosen {
 		t.Fatal("nieuwe zoektocht heeft geen nieuwe locatie")
+	}
+}
+
+func TestRegenKeertAllePilotenOmEnBlokkeertVertrek(t *testing.T) {
+	now := time.Now()
+	room := newSea(now)
+	for _, id := range []string{"piloot01", "piloot02"} {
+		if !room.apply(seaCommand{Action: "start", Client: id}, now) {
+			t.Fatal("opstijgen geweigerd")
+		}
+	}
+	if !room.apply(seaCommand{Action: "fault", Client: "piloot01", Fault: "regen"}, now) {
+		t.Fatal("regen geweigerd")
+	}
+	for _, id := range []string{"piloot01", "piloot02"} {
+		if f := room.frame(id, now); f.Mode != "terugkeer" || f.Fault != "regen" || f.Weather.Kind != "regen" {
+			t.Fatalf("weer of terugkeer ontbreekt bij %s: %+v", id, f)
+		}
+	}
+	if room.apply(seaCommand{Action: "start", Client: "piloot03"}, now) {
+		t.Fatal("opgestegen tijdens regen")
 	}
 }

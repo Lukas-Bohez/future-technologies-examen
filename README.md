@@ -12,7 +12,7 @@ Start de vlucht. Met **Z/S** kantel je de neus en vlieg je voor- of achteruit. M
 
 Kies **QWERTY** bij Toetsenbord voor **W/S** vooruit en achteruit, **A/D** zijwaarts en **E/Q** stijgen en dalen. Wissel met **C** tussen volgcamera en cockpitcamera. Met **Kaartoverzicht** zie je het hele gebied. Zoek de rode bakens, richt je neus op iemand en druk op **F** zodra het vizier oplicht. Blijf 3 tot 14 spelmeter boven de persoon. De laatste foto blijft in je browser. In multiplayer delen spelers de reddingsteller en krijgen ze tegelijk nieuwe oproepen.
 
-Zes civiele drones patrouilleren, reageren op naderende piloten, houden mensen in nood in beeld en keren bij een lage batterij terug om te laden. Onder **Wat doen de autonome drones?** zie je hun actuele beslissingen. Twaalf strandbezoekers lopen om andere mensen heen en maken ruimte bij incidenten. Via **Civiele drones** kun je ook twaalf drones kiezen of een belastingproef met 1.000 toestellen draaien.
+De autonome drones verkennen verschillende delen van de kust. Civiele drones wijken al uit voor de verwachte vliegroute van een reddingsdrone. De reddingsdrone houdt een noodsignaal in beeld. Strandbezoekers wandelen, spelen met een ballon of kijken naar zee. Bij een incident maken ze ruimte en bij regen trekken ze richting de duinen. Onder **Wat doen de drones en strandbezoekers?** zie je hun actuele beslissingen. Via **Civiele drones** kies je zes of twaalf toestellen, of een belastingproef met 1.000 toestellen.
 
 De hoogtewaarschuwing kijkt tot 1,5 seconde vooruit. Ze projecteert de huidige snelheid en berekent de golf- en terreinhoogte onder het voorspelde pad. De waarschuwing toont de geschatte tijd tot de dalingsgrens. Bij het bereiken van de grens houdt de simulator de drone op veilige hoogte.
 
@@ -30,7 +30,7 @@ Op GitHub Pages speel je solo. Voor multiplayer op hetzelfde netwerk start je op
 
 ## Testen
 
-Tijdens een zeevlucht kun je via **Activeer storing** een windstoot, regenbui, lage batterij of verlies van telemetrie simuleren. De eerste drie breken de vlucht af en sturen de oranje drone terug naar het drijvende dek. Bij verlies van telemetrie verdwijnt de drone uit beeld en blijft de uitkomst onbekend.
+Tijdens een zeevlucht kun je via **Activeer storing** een windstoot, regenbui, lage batterij of verlies van telemetrie simuleren. Wind en regen veranderen de golven voor alle spelers. Piloten en autonome drones keren terug en nieuw vertrek is geblokkeerd. De windstoot trekt na 18 simulatieseconden weg. Regen blijft tot een nieuwe oefening. Een lage batterij roept alleen jouw drone terug. Bij verlies van telemetrie blijft de uitkomst onbekend.
 
 **npm test** controleert onder meer de vlieglogica, de kust en de routes voor 1.000 civiele drones. **go test -timeout 40s ./...** controleert de gedeelde missie, onafhankelijke piloten en de noodstop. Na een wijziging in `src/coast.mjs` werk je het gedeelde hoogteprofiel bij met **npm run coast:data**.
 

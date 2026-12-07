@@ -13,9 +13,9 @@ type seaTarget struct {
 	Swimmer bool
 }
 
-func (p seaTarget) head(t float64) float64 {
+func (p seaTarget) head(t float64, weather seaWeather) float64 {
 	if p.Swimmer {
-		return p.Top + seaWave(p.X, p.Z, t)
+		return p.Top + weather.wave(p.X, p.Z, t)
 	}
 	return p.Top
 }
@@ -124,11 +124,11 @@ func (c seaCoastLayout) landFloor(x, y, z, radius float64) float64 {
 	return top
 }
 
-func (c seaCoastLayout) floor(x, y, z, t, radius float64, people []seaTarget) float64 {
+func (c seaCoastLayout) floor(x, y, z, t, radius float64, people []seaTarget, weather seaWeather) float64 {
 	top := c.landFloor(x, y, z, radius)
 	for _, p := range people {
 		if math.Hypot(p.X-x, p.Z-z) < c.Safety.Radius {
-			top = math.Max(top, p.head(t)+c.Safety.Margin)
+			top = math.Max(top, p.head(t, weather)+c.Safety.Margin)
 		}
 	}
 	return top

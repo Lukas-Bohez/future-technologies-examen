@@ -61,3 +61,24 @@ test('Een strandbezoeker maakt ruimte voor een incident',()=>{
   assert.equal(visitor.task,'maakt ruimte rond het incident');
   assert.ok(visitor.x<before);
 });
+
+test('Een civiele drone maakt ruimte vóór een reddingsdrone in zijn buurt is',()=>{
+  const [,drone]=autonomousDrones(6), ground=()=>0;
+  const rescue={x:drone.x-9,y:drone.y,z:drone.z,vx:6,vz:0,priority:true};
+  const x=drone.x, z=drone.z;
+  stepAutonomousDrone(drone,1,.1,[rescue],[],ground,ground);
+  assert.equal(drone.task,'maakt de reddingsroute vrij');
+  assert.equal(drone.x,x);
+  assert.ok(drone.z>z);
+});
+
+test('Een bezoeker laat het ballonspel los zodra het regent',()=>{
+  const [visitor]=beachVisitors();
+  stepBeachVisitor(visitor,0,.1,[visitor],[]);
+  assert.equal(visitor.balloon,true);
+  const before=visitor.z;
+  stepBeachVisitor(visitor,1,.1,[visitor],[],true);
+  assert.equal(visitor.balloon,false);
+  assert.equal(visitor.task,'loopt naar de duinen');
+  assert.ok(visitor.z>before);
+});

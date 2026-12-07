@@ -1,34 +1,38 @@
 import {CAMERA,COAST_CEILING,PEOPLE,SHORE_Z,coastHeight,flightBlocked,flightGround,forestCourse,landUnderDrone,limitFlight,personFloor,personTop} from './coast.mjs';
+import {weatherStrength} from './sea-weather.mjs';
 
 // Spelmeters en spelgrenzen voor het virtuele golfbassin.
 export const tile = 2, clearance = 1.2;
-export function wave(x,z,t) {
+export function wave(x,z,t,weather) {
   const u=Math.round(x/tile)*tile, v=Math.round(z/tile)*tile;
-  return Math.round((1.6*Math.sin(.11*u+.16*v-t*1.1)+.65*Math.sin(.24*u-.08*v-t*.7))*5)/5;
+  const strength=weather?weatherStrength(weather,t):0;
+  const height=(1+.55*strength)*(1.6*Math.sin(.11*u+.16*v-t*1.1)+.65*Math.sin(.24*u-.08*v-t*.7))+
+    .35*strength*Math.sin(.34*u+.12*v-t*2.7);
+  return Math.round(height*5)/5;
 }
-export function surface(x,z,t) {
-  return Math.max(coastHeight(x,z),wave(x,z,t));
+export function surface(x,z,t,waveAt=wave) {
+  return Math.max(coastHeight(x,z),waveAt(x,z,t));
 }
 // De omhullende straal van 1,24 m dekt de romp bij elke draairichting.
-export function terrainUnderDrone(x,z,t,scale=1,flightY=Infinity) {
+export function terrainUnderDrone(x,z,t,scale=1,flightY=Infinity,waveAt=wave) {
   const radius=1.24*scale;
   let crest=Number.isFinite(flightY)?flightGround(x,z,flightY,radius):landUnderDrone(x,z,radius);
   for(let u=Math.round((x-radius)/tile);u<=Math.round((x+radius)/tile);u++){
     for(let v=Math.round((z-radius)/tile);v<=Math.round((z+radius)/tile);v++){
-      crest=Math.max(crest,wave(u*tile,v*tile,t));
+      crest=Math.max(crest,waveAt(u*tile,v*tile,t));
     }
   }
   return crest;
 }
 export const hullDepth=.24;
-export function returnToDeck(p,dt,t,people=PEOPLE) {
+export function returnToDeck(p,dt,t,people=PEOPLE,waveAt=wave,speed=5) {
   const distance=Math.hypot(p.x,p.z);
   p.pitch=p.roll=0;
   p.vx=p.vz=0;
-  if(distance>5*dt){
+  if(distance>speed*dt){
     let dx=-p.x,dz=-p.z;
     if(p.y<9&&p.z>60&&p.z<72&&Math.abs(p.x)<3){dx=-p.x*.75;dz=60-p.z;}
-    const heading=Math.atan2(dx,dz), step=Math.min(5*dt,Math.hypot(dx,dz));
+    const heading=Math.atan2(dx,dz), step=Math.min(speed*dt,Math.hypot(dx,dz));
     let moved=false;
     for(const angle of [0,.8,-.8,1.4,-1.4]){
       const {x,z}=limitFlight(p.x+Math.sin(heading+angle)*step,p.z+Math.cos(heading+angle)*step);
@@ -38,24 +42,24 @@ export function returnToDeck(p,dt,t,people=PEOPLE) {
     }
     const lift=Math.min(COAST_CEILING,p.y+2*dt);
     if(!moved&&!flightBlocked(p.x,lift,p.z))p.y=lift;
-    maintainClearance(p,p.y,t,people);
+    maintainClearance(p,p.y,t,people,waveAt);
     return false;
   }
   p.x=p.z=0;
-  const deck=wave(0,0,t)+.8;
+  const deck=waveAt(0,0,t)+.8;
   p.y=Math.max(deck,p.y-dt*.8);
-  p.gap=Math.max(0,p.y-seaFloorAtPilot(p,t,people));
+  p.gap=Math.max(0,p.y-seaFloorAtPilot(p,t,people,waveAt));
   p.warning=false;
   return p.y===deck;
 }
 
-function seaFloorAtPilot(p,t,people){
+function seaFloorAtPilot(p,t,people,waveAt){
   const tilt=.86*(Math.abs(Math.sin(p.pitch||0))+Math.abs(Math.sin(p.roll||0)));
-  return Math.max(terrainUnderDrone(p.x,p.z,t,1,p.y),personFloor(p.x,p.z,t,wave,people))+hullDepth+tilt;
+  return Math.max(terrainUnderDrone(p.x,p.z,t,1,p.y,waveAt),personFloor(p.x,p.z,t,waveAt,people))+hullDepth+tilt;
 }
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
-function maintainClearance(p,requested,t,people){
-  const floor=seaFloorAtPilot(p,t,people);
+function maintainClearance(p,requested,t,people,waveAt){
+  const floor=seaFloorAtPilot(p,t,people,waveAt);
   p.intervening=requested<floor+clearance;
   p.warning=requested-floor<clearance+.65;
   p.y=Math.max(requested,floor+clearance);
@@ -63,14 +67,14 @@ function maintainClearance(p,requested,t,people){
 }
 
 // Volg het huidige snelheidstraject en evalueer het oppervlak op de toekomstige golfklok.
-export function clearanceForecast(p,t,people) {
+export function clearanceForecast(p,t,people,waveAt=wave) {
   const tilt=.86*(Math.abs(Math.sin(p.pitch))+Math.abs(Math.sin(p.roll)));
   for(let step=1;step<=12;step++){
     const seconds=step*.125;
     const {x,z}=limitFlight(p.x+p.vx*seconds,p.z+p.vz*seconds);
     const y=Math.min(COAST_CEILING,p.y+p.vy*seconds);
     const future=t+seconds;
-    const floor=Math.max(terrainUnderDrone(x,z,future,1,p.y),personFloor(x,z,future,wave,people))+hullDepth+tilt;
+    const floor=Math.max(terrainUnderDrone(x,z,future,1,p.y,waveAt),personFloor(x,z,future,waveAt,people))+hullDepth+tilt;
     if(y-floor<clearance||flightBlocked(x,y,z))return seconds;
   }
   return 0;
@@ -102,7 +106,7 @@ function assistForest(p,input,weight,ring){
   p.assisted=true;
 }
 
-export function advancePilot(p, input, dt, t, people=PEOPLE,traffic=[]) {
+export function advancePilot(p, input, dt, t, people=PEOPLE,traffic=[],waveAt=wave) {
   let course=forestCourse(p.pattern||1);
   if(p.courseNext&&t>=p.courseNext){
     p.course=(p.course||1)+1;p.courseNext=0;p.ring=0;
@@ -137,27 +141,27 @@ export function advancePilot(p, input, dt, t, people=PEOPLE,traffic=[]) {
     }
     p.assisted=true;
   }
-  maintainClearance(p,requested,t,people);
+  maintainClearance(p,requested,t,people,waveAt);
   p.trafficLimit=traffic.some(other=>{
     const distance=Math.hypot(p.x-other.x,p.z-other.z),before=Math.hypot(previous.x-other.x,previous.z-other.z);
     return Math.abs(p.y-other.y)<1.15&&distance<1.7&&(distance<before||Math.abs(previous.y-other.y)>=1.15);
   });
   if(p.trafficLimit){
     p.x=previous.x;p.z=previous.z;p.vx=p.vy=p.vz=0;
-    if(!flightBlocked(p.x,previous.y,p.z))maintainClearance(p,previous.y,t,people);
+    if(!flightBlocked(p.x,previous.y,p.z))maintainClearance(p,previous.y,t,people,waveAt);
   }
-  p.alertIn=p.intervening?0:clearanceForecast(p,t,people);
+  p.alertIn=p.intervening?0:clearanceForecast(p,t,people,waveAt);
   if(crossedRing(ring,previous,p)){
     p.ring=(p.ring||0)+1;
     if(p.ring===course.length)p.courseNext=t+3;
   }
 }
 
-export function canPhotograph(p,target,t) {
+export function canPhotograph(p,target,t,waveAt=wave) {
   const dx=target.x-p.x, dz=target.z-p.z;
   const distance=Math.hypot(dx,dz);
   const yaw=p.yaw||0;
-  const height=p.y-personTop(target,t,wave);
+  const height=p.y-personTop(target,t,waveAt);
   return height>=CAMERA.minHeight&&height<=CAMERA.maxHeight&&distance>=2&&distance<=19&&
     (dx*Math.sin(yaw)+dz*Math.cos(yaw))/distance>=Math.cos(Math.PI/8);
 }

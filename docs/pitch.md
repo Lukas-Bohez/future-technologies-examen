@@ -14,4 +14,4 @@ Zoek een rood baken, richt de drone op de persoon en druk op **F** zodra het viz
 
 ## 2:10–3:00 · Laat multiplayer en de noodstop zien
 
-Laat een teamgenoot naast jou opstijgen. Iedereen bestuurt een eigen toestel en ziet de gezamenlijke reddingsteller. Open **Wat doen de autonome drones?** om te tonen hoe een toestel uitwijkt, een noodsignaal volgt of terugkeert om te laden. Toon de gezamenlijke noodstop. De reddingsvlucht draait in de browser. De aparte hardwaretafel test verbinding, noodstop en verbindingsverlies met de tafelopstelling.
+Laat een teamgenoot naast jou opstijgen. Iedereen bestuurt een eigen toestel en ziet de gezamenlijke reddingsteller. Open **Wat doen de drones en strandbezoekers?** om te tonen hoe civiele drones plaatsmaken voor een reddingsvlucht. Activeer **Regenbui**. Beide spelers zien dezelfde golven en hun drones keren terug. Toon de gezamenlijke noodstop op de golfwacht of via de knop. De reddingsvlucht draait in de browser. De hardwaretafel toont hoe we waarschuwingen en noodstop aan een apparaat koppelen.

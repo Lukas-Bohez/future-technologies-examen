@@ -3,6 +3,7 @@ import {
 } from './sea-physics.mjs';
 import {buildCoast,coastHeight,flightBlocked,forestCourse,FOREST_RINGS,LABEL,RADIO,SEARCH_SITES,SHORE_Z,peopleForRound,needsHelp} from './coast.mjs';
 import {autonomousDrones,beachVisitors,buildVisitors,civilianFlight,civilianRoutes,stepAutonomousDrone,stepBeachVisitor} from './civilians.mjs';
+import {weatherActive,weatherStrength} from './sea-weather.mjs';
 
 const el = id => document.getElementById(id);
 const commonKeys = {
@@ -37,6 +38,9 @@ function launch(B) {
   camera.maxZ = 245;
   const light = new B.HemisphericLight('Daglicht', new B.Vector3(-.4,1,-.3), scene);
   light.intensity = 1.15;
+  let weather={Kind:'',Since:0};
+  const waveAt=(x,z,t)=>wave(x,z,t,weather);
+  const terrainAt=(x,z,t)=>terrainUnderDrone(x,z,t,1,Infinity,waveAt);
   function material(name, color, glow) {
     const m = new B.StandardMaterial(name, scene);
     m.diffuseColor = B.Color3.FromHexString(color);
@@ -93,7 +97,7 @@ function launch(B) {
   const seaTiles=[];
   for(let x=-56;x<=56;x+=tile)for(let z=-54;z<SHORE_Z;z+=tile)seaTiles.push({x,z});
   function paintWater(i,x,z,matrices,colors,clock=0){
-    const h=wave(x,z,clock), k=i*4;
+    const h=waveAt(x,z,clock), k=i*4;
     const fade=Math.max(0,Math.min(1,Math.max(Math.abs(x)-38,-36-z)/18));
     matrices[i*16+13]=h*(1-fade)-2.46*fade-3.5;
     colors[k]=(h>=1.8?.61:.04)*(1-fade)+.09*fade;
@@ -102,7 +106,7 @@ function launch(B) {
     colors[k+3]=1;
   }
   const sea=initTiles('Voxelgolven',seaTiles,paintWater);
-  const coast=buildCoast(B,scene,{wave});
+  const coast=buildCoast(B,scene,{wave:waveAt});
   const searchMat=material('Verkenner en waterfles','#b7ed56','#37501c');
   const capMat=material('Flesdop','#ffe9ac');
   const bottle=new B.TransformNode('Waterfles',scene);
@@ -198,6 +202,7 @@ function launch(B) {
   }
   function reset(){
     state='dek';t=0;fault='';cameraSnap=true;keys.clear();
+    weather={Kind:'',Since:0};
     ownSlot=-1;ownHomeX=ownHomeZ=0;
     round=1;rescued=nextRound=roundAt=0;targets=peopleForRound(round);
     walkers=beachVisitors();visitors.dispose();visitors=buildVisitors(B,scene,walkers);
@@ -263,20 +268,25 @@ function launch(B) {
       (dx*Math.sin(yaw)+dz*Math.cos(yaw))/d>=Math.cos(Math.PI/8);
   }
   function updateSearch(dt){
+    const onHold=weatherActive(weather,t);
     if(search?.Scouting&&!shared&&state!=='stil'){
-      search.ScoutX=Math.min(26,search.ScoutX+dt*4);
-      if(search.ScoutX>=search.X)search.Hint=lastSearchSector;
-      if(search.ScoutX===26)search.Scouting=false;
+      if(onHold)search.ScoutX=Math.max(-26,search.ScoutX-dt*4);
+      else{
+        search.ScoutX=Math.min(26,search.ScoutX+dt*4);
+        if(search.ScoutX>=search.X)search.Hint=lastSearchSector;
+        if(search.ScoutX===26)search.Scouting=false;
+      }
     }
     bottle.setEnabled(Boolean(search));
     scout.setEnabled(Boolean(search?.Scouting));
     if(search){
       bottle.position.set(search.X,search.Y,search.Z);
-      scout.position.set(search.ScoutX,10,44);
+      const scoutAltitude=onHold?Math.min(10,coastHeight(-26,44)+.35+Math.max(0,search.ScoutX+26)):10;
+      scout.position.set(search.ScoutX,scoutAltitude,44);
     }
     const info=el('search-info');
     info.hidden=!search;
-    const status=search?.Found?'Waterfles gevonden':search?.Hint?'Verkenner: kijk bij '+search.Hint:'Verkenner zoekt langs de kust';
+    const status=search?.Found?'Waterfles gevonden':onHold?'Zoektocht wacht op vliegweer':search?.Hint?'Verkenner: kijk bij '+search.Hint:'Verkenner zoekt langs de kust';
     if(info.textContent!==status)info.textContent=status;
     el('search-start').disabled=state!=='vlucht'||(shared&&!online)||Boolean(search&&!search.Found)
       ||pending?.action==='search'||sending?.action==='search';
@@ -284,7 +294,7 @@ function launch(B) {
   function photoTarget(){
     let closest, distance=Infinity;
     for(const target of targets){
-      if(found.has(target.id)||!needsHelp(target,t,roundAt)||!canPhotograph(p,target,t))continue;
+      if(found.has(target.id)||!needsHelp(target,t,roundAt)||!canPhotograph(p,target,t,waveAt))continue;
       const d=Math.hypot(target.x-p.x,target.z-p.z);
       if(d<distance){closest=target;distance=d;}
     }
@@ -331,6 +341,7 @@ function launch(B) {
     if(state!=='vlucht')return;
     if(shared){order('fault');return;}
     fault=el('sea-fault').value;
+    if(fault==='regen'||fault==='wind')weather={Kind:fault,Since:t};
     state=fault==='telemetrie'?'onbekend':'terugkeer';
     keys.clear();
   };
@@ -369,10 +380,11 @@ function launch(B) {
     ownHomeX=f.HomeX;ownHomeZ=f.HomeZ;
     canReset=f.CanReset;
     state=f.Mode;t=f.T;fault=f.Fault;
+    weather=f.Weather||{Kind:'',Since:0};
     search=f.Search;
     p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,intervening:f.Intervening,alertIn:f.AlertIn,
       ring:f.Ring,course:f.Course,pattern:f.Pattern,assisted:f.Assisted,radioLimit:f.RadioLimit,trafficLimit:f.TrafficLimit,
-      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw};
+      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vz:f.VZ};
     el('size').value=String(f.N);
     latestPeers.splice(0,latestPeers.length,...f.Peers);
     swarm(f.N);
@@ -459,7 +471,7 @@ function launch(B) {
         mesh.position.z+=(f.Z-mesh.position.z)*blend;
       }
       mesh.rotation.set(f.Pitch,f.Yaw,f.Roll);
-      peer.pad.position.set(f.HomeX,wave(f.HomeX,f.HomeZ,t)+.25,f.HomeZ);
+      peer.pad.position.set(f.HomeX,waveAt(f.HomeX,f.HomeZ,t)+.25,f.HomeZ);
     }
     for(const [slot,peer] of peers){
       if(latestPeers.some(f=>f.Slot===slot))continue;
@@ -477,15 +489,18 @@ function launch(B) {
     }
     sea.mesh.thinInstanceBufferUpdated('matrix');
     sea.mesh.thinInstanceBufferUpdated('color');
-    const humanPilots=[p,...latestPeers.map(peer=>({x:peer.X,y:peer.Y,z:peer.Z}))];
+    const humanPilots=latestPeers.filter(peer=>peer.Mode!=='onbekend').map(peer=>({x:peer.X,y:peer.Y,z:peer.Z,
+      vx:peer.VX,vz:peer.VZ,priority:peer.Mode==='vlucht'||peer.Mode==='terugkeer'}));
+    if(state!=='onbekend')humanPilots.push({...p,priority:state==='vlucht'||state==='terugkeer'});
     const emergencies=state==='dek'?[]:targets.filter(target=>!found.has(target.id)&&needsHelp(target,t,roundAt));
     const smart=agents<=12;
+    const badWeather=weatherActive(weather,t);
     const traffic=smart?[...humanPilots,...routes]:humanPilots;
     for(let i=0;i<agents;i++){
       const n=16*i;
       const route=routes[i];
-      if(smart)stepAutonomousDrone(route,t,dt,traffic,emergencies,terrainUnderDrone,coastHeight);
-      else civilianFlight(route,t,humanPilots,wave,civilian);
+      if(smart)stepAutonomousDrone(route,t,dt,traffic,emergencies,terrainAt,coastHeight,badWeather);
+      else civilianFlight(route,t,humanPilots,waveAt,civilian);
       const pose=smart?route:civilian;
       matrices[n]=matrices[n+10]=Math.cos(pose.yaw)*civilianScale;
       matrices[n+2]=-Math.sin(pose.yaw)*civilianScale;
@@ -494,11 +509,15 @@ function launch(B) {
     }
     fleet.thinInstanceBufferUpdated('matrix');
     coast.update(t,found,targets,roundAt);
-    for(const walker of walkers)stepBeachVisitor(walker,t,dt,walkers,emergencies);
-    visitors.update();
-    const report=smart?routes.slice(0,6).map((route,i)=>'Drone '+(i+1)+' '+route.task).join(' · '):'Belastingproef: '+agents+' toestellen';
+    for(const walker of walkers)stepBeachVisitor(walker,t,dt,walkers,emergencies,weather.Kind==='regen');
+    visitors.update(t);
+    const report=smart?routes.slice(0,6).map((route,i)=>(i===0?'Reddingsdrone':'Drone '+(i+1))+' '+route.task).join(' · '):'Belastingproef: '+agents+' toestellen';
     const decisions=el('civilian-decisions');
     if(decisions.textContent!==report)decisions.textContent=report;
+    const groups=new Map();
+    for(const walker of walkers)groups.set(walker.task,(groups.get(walker.task)||0)+1);
+    const visitorsReport=[...groups].map(([task,count])=>count+'× '+task).join(' · ');
+    if(el('visitor-decisions').textContent!==visitorsReport)el('visitor-decisions').textContent=visitorsReport;
   }
 
   let started=false, lastRender=0;
@@ -512,11 +531,14 @@ function launch(B) {
       round++;nextRound=0;roundAt=t;targets=peopleForRound(round);
       showFound([]);say('Nieuwe oproep. Volg de rode bakens.');
     }
-    if(!shared&&state==='vlucht')advancePilot(p,flightInput(),dt,t,targets,agents<=12?routes:[]);
-    if(!shared&&state==='terugkeer'&&returnToDeck(p,dt,t,targets))state='geland';
-    pad.position.set(ownHomeX,wave(ownHomeX,ownHomeZ,t)+.25,ownHomeZ);
+    const badWeather=weatherActive(weather,t), strength=weatherStrength(weather,t);
+    if(!shared&&state==='vlucht')advancePilot(p,flightInput(),dt,t,targets,agents<=12?routes:[],waveAt);
+    if(!shared&&state==='terugkeer'&&returnToDeck(p,dt,t,targets,waveAt,5-1.6*strength))state='geland';
+    pad.position.set(ownHomeX,waveAt(ownHomeX,ownHomeZ,t)+.25,ownHomeZ);
     if(state==='dek'){p.y=pad.position.y+.55;p.gap=.8;}
-    scene.clearColor=fault==='regen'||fault==='wind'?storm:sky;
+    scene.clearColor=badWeather?storm:sky;
+    light.intensity=1.15-.48*strength;
+    el('rain').hidden=weather.Kind!=='regen';
     pilot.position.set(p.x,p.y,p.z);
     pilot.rotation.set(p.pitch||0,p.yaw||0,p.roll||0);
     pilot.setEnabled(fault!=='telemetrie'&&(!firstPerson||overview));
@@ -533,7 +555,7 @@ function launch(B) {
       look.set(p.x+8*sin,p.y-.16-Math.sin(p.pitch||0)*8,p.z+8*cos);
     }else{
       let behindX=p.x-5.3*sin, behindZ=p.z-5.3*cos;
-      let above=Math.max(p.y+2,surface(behindX,behindZ,t)+1.1);
+      let above=Math.max(p.y+2,surface(behindX,behindZ,t,waveAt)+1.1);
       if((p.z>60&&p.z<72&&Math.abs(p.x)<3&&p.y<9)||flightBlocked(behindX,above,behindZ)){
         behindX=p.x-3.1*sin;behindZ=p.z-3.1*cos;above=p.y+1.05;
       }
@@ -564,7 +586,8 @@ function launch(B) {
 
     const ready=state==='vlucht'&&(bottleInFrame()||Boolean(photoTarget()));
     el('alarm').classList.toggle('warn',warning);
-    const labels={dek:'Klaar voor vertrek',stil:'Noodstop actief',terugkeer:'Terug naar je dek',
+    const causes={regen:'Regen',wind:'Windstoot',batterij:'Lage batterij',verbinding:'Verbinding weg'};
+    const labels={dek:badWeather?'Opstijgen geblokkeerd · weer':'Klaar voor vertrek',stil:'Noodstop actief',terugkeer:(causes[fault]?causes[fault]+' · ':'')+'Terug naar je dek',
       geland:'Geland op je dek',onbekend:'Telemetrie weg · positie onbekend'};
     const flightLabel=p.intervening?'Hoogtebeveiliging grijpt in':p.alertIn>0
       ? 'Hoogtegrens over '+p.alertIn.toFixed(1).replace('.',',')+' s'
@@ -577,10 +600,12 @@ function launch(B) {
     const signal=Math.max(0,Math.round(100*(1-Math.hypot(p.x-RADIO.x,p.z-RADIO.z)/RADIO.range)));
     const radio='Zender '+signal+'%';
     if(el('radio').textContent!==radio)el('radio').textContent=radio;
+    const weatherText=!badWeather?'Rustig weer':weather.Kind==='regen'?'Regen · vertrek geblokkeerd':'Windstoot · vertrek geblokkeerd';
+    if(el('weather').textContent!==weatherText)el('weather').textContent=weatherText;
     el('reticle').hidden=state!=='vlucht'||overview;
     el('reticle').classList.toggle('ready',ready);
     const starting=['start','reset'].includes(pending?.action)||['start','reset'].includes(sending?.action);
-    el('fly').disabled=connecting||state!=='dek'||(shared&&(!online||starting||latestPeers.length>=8));
+    el('fly').disabled=connecting||badWeather||state!=='dek'||(shared&&(!online||starting||latestPeers.length>=8));
     el('size').disabled=shared?!canReset:state!=='dek';
     el('again').disabled=shared&&!canReset;
     el('trigger-fault').disabled=state!=='vlucht'||(shared&&!online);

@@ -29,8 +29,12 @@ func startSeaSearch(previous seaSearch) seaSearch {
 		ScoutX: -26, Scouting: true}
 }
 
-func (s *seaSearch) advance(dt float64) {
+func (s *seaSearch) advance(dt float64, returning bool) {
 	if !s.Scouting {
+		return
+	}
+	if returning {
+		s.ScoutX = math.Max(-26, s.ScoutX-dt*4)
 		return
 	}
 	s.ScoutX = math.Min(26, s.ScoutX+dt*4)
