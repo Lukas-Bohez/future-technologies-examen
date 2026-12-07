@@ -161,7 +161,7 @@ function launch(B){
     const warning=state==='vlucht'&&p.warning;
     el('alarm').classList.toggle('warn',warning);
     el('trigger-fault').disabled=state!=='vlucht'||(shared&&!online);
-    const faults={wind:'Windstoot',regen:'Regenbui',batterij:'Lage batterij'};
+    const faults={wind:'Windstoot',regen:'Regenbui',batterij:'Lage batterij',verbinding:'Pilootverbinding weg'};
     const labels={'verbinding weg':'Vlucht vergrendeld',stil:'Noodstop actief',dek:'Speler op het dek',
       terugkeer:(faults[fault]||'Storing')+' · terug naar het dek',geland:'Geland op het dek',
       onbekend:'Telemetrie weg · positie onbekend'};

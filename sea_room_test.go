@@ -33,11 +33,37 @@ func TestGedeeldeZee(t *testing.T) {
 	}
 	now = now.Add(3 * time.Second)
 	s.advance(now)
-	if s.state.Mode != "verbinding weg" || send("input", "piloot01", 1) {
+	if s.state.Mode != "terugkeer" || s.state.Fault != "verbinding" || send("input", "piloot01", 1) {
 		t.Fatal("verloren verbinding")
 	}
 	if !send("stop", "meekijker", 1) || s.state.Mode != "stil" {
 		t.Fatal("noodstop vanaf tweede scherm")
+	}
+}
+
+func TestZeeLandtZonderStuurberichten(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	pilot := seaCommand{Action: "start", Client: "piloot01"}
+	if !s.apply(pilot, now) {
+		t.Fatal("start geweigerd")
+	}
+	s.state.X, s.state.Z = 16, -12
+	pilot.Action, pilot.X = "input", 1
+	if !s.apply(pilot, now) {
+		t.Fatal("invoer geweigerd")
+	}
+	now = now.Add(2 * time.Second)
+	s.advance(now)
+	if s.state.Mode != "terugkeer" || s.state.Fault != "verbinding" || s.state.X >= 16 || s.apply(pilot, now) {
+		t.Fatalf("verbinding weg zonder afgebroken besturing: %+v", s.state)
+	}
+	for range 500 {
+		now = now.Add(50 * time.Millisecond)
+		s.advance(now)
+	}
+	if s.state.Mode != "geland" || s.state.X != 0 || s.state.Z != 0 || s.apply(pilot, now) {
+		t.Fatalf("landing na verbindingsverlies niet afgerond: %+v", s.state)
 	}
 }
 

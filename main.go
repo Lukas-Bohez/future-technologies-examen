@@ -47,6 +47,7 @@ type action struct {
 }
 type room struct {
 	sync.Mutex
+	sea         *seaRoom
 	droneStatus *droneStatus
 	state       flight
 	revision    int
@@ -164,7 +165,11 @@ func (r *room) publish() {
 }
 func (r *room) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/sea", newSea(time.Now()).serve)
+	sea := r.sea
+	if sea == nil {
+		sea = newSea(time.Now())
+	}
+	mux.HandleFunc("/api/sea", sea.serve)
 	mux.HandleFunc("GET /api/hardware/telemetry", r.droneStatus.serve)
 	mux.HandleFunc("GET /api/room", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -228,7 +233,7 @@ func main() {
 	tello := flag.String("tello-listen", "", "optioneel lokaal UDP-adres voor Tello State")
 	source := flag.String("tello-source", "127.0.0.1", "IPv4-adres van de Tello State-zender")
 	flag.Parse()
-	r := &room{state: newFlight(64), clients: make(map[chan []byte]bool)}
+	r := &room{sea: newSea(time.Now()), state: newFlight(64), clients: make(map[chan []byte]bool)}
 	if *tello != "" {
 		status, err := listenForDrone(*tello, *source)
 		if err != nil {
@@ -244,6 +249,7 @@ func main() {
 			last = now
 			r.publish()
 			r.Unlock()
+			r.sea.tick()
 		}
 	}()
 	log.Printf("Boswacht op %s", *addr)

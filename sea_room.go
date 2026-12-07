@@ -51,8 +51,10 @@ func (s *seaRoom) advance(now time.Time) {
 	elapsed := now.Sub(s.last).Seconds()
 	s.last = now
 	f := &s.state
-	if f.Mode == "vlucht" && now.Sub(s.heartbeat) > 2*time.Second {
-		f.Mode = "verbinding weg"
+	if f.Mode == "vlucht" && now.Sub(s.heartbeat) >= 2*time.Second {
+		f.Mode = "terugkeer"
+		f.Fault = "verbinding"
+		s.input = seaCommand{}
 	}
 	if f.Mode != "vlucht" && f.Mode != "dek" && f.Mode != "terugkeer" {
 		return
@@ -95,6 +97,12 @@ func (s *seaRoom) advance(now time.Time) {
 		f.Y = math.Max(requested, water+1.2)
 		f.Gap = f.Y - water
 	}
+}
+
+func (s *seaRoom) tick() {
+	s.Lock()
+	defer s.Unlock()
+	s.advance(time.Now())
 }
 func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 	f := &s.state
