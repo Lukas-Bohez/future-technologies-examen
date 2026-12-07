@@ -80,7 +80,7 @@ type seaState struct {
 	Search         *seaSearch
 	Weather        seaWeather
 	Reden          string // waarom de zee stilstaat
-	// Golfwacht: dek (slot) dat de golfwacht-module volgt, -1 = automatisch.
+	// Golfwacht: dek (slot) dat de golfwacht-module volgt, -1 = automatisch, -2 = uit.
 	Golfwacht int
 }
 
@@ -611,7 +611,8 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 	// Welke speler de golfwacht-module volgt: iedereen mag kiezen, ook tijdens
 	// een noodstop, en het blijft na een nieuwe oefening.
 	if c.Action == "golfwacht" {
-		if c.Target < -1 || c.Target >= 8 {
+		// -2 = uit (de module volgt niemand), -1 = automatisch, 0..7 = dat dek.
+		if c.Target < -2 || c.Target >= 8 {
 			return false
 		}
 		s.golfwacht = c.Target

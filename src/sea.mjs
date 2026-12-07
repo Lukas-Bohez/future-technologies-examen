@@ -244,7 +244,7 @@ function launch(B) {
   let golfwacht=-1; // dek dat de module volgt, zoals gekozen in het spel; -1 = automatisch
   // Zelfde keuze als de brug (hardware/brug, volg): gekozen speler, anders het laagste dek dat vliegt.
   function moduleSlot(){
-    if(golfwacht>=0)return golfwacht;
+    if(golfwacht>=0||golfwacht===-2)return golfwacht; // -2: module uit
     const flying=latestPeers.filter(f=>f.Mode==='vlucht').map(f=>f.Slot);
     if(state==='vlucht'&&ownSlot>=0)flying.push(ownSlot);
     return flying.length?Math.min(...flying):-1;
@@ -258,7 +258,7 @@ function launch(B) {
     const key=slots.join(',')+'|'+ownSlot;
     if(select.dataset.slots!==key){
       select.dataset.slots=key;
-      select.replaceChildren(new Option('Automatisch','-1'),...slots.map(s=>new Option('Speler '+(s+1)+(s===ownSlot?' (jij)':''),String(s))));
+      select.replaceChildren(new Option('Automatisch','-1'),new Option('Uit','-2'),...slots.map(s=>new Option('Speler '+(s+1)+(s===ownSlot?' (jij)':''),String(s))));
     }
     if(document.activeElement!==select)select.value=String(golfwacht);
   }
@@ -604,7 +604,17 @@ function launch(B) {
     canvas.focus({preventScroll:true});
   };
   el('golfwacht').onchange=()=>{if(shared)order('golfwacht',Number(el('golfwacht').value));};
-  el('laptop-piep').onchange=startAudio;
+  // Uitvinken zet het geluid meteen stil, ook als de tekenlus niet meer draait.
+  el('laptop-piep').onchange=()=>{
+    if(el('laptop-piep').checked)startAudio();
+    else if(audio){beepGain.gain.cancelScheduledValues(audio.currentTime);beepGain.gain.setValueAtTime(0,audio.currentTime);audio.suspend();}
+  };
+  // Een tabblad op de achtergrond tekent niet meer: zet het geluid dan stil.
+  document.addEventListener('visibilitychange',()=>{
+    if(!audio)return;
+    if(document.hidden)audio.suspend();
+    else if(el('laptop-piep').checked)audio.resume();
+  });
   // Browsers spelen pas geluid na een klik of toets: elke klik of toets in het spel zet het aan,
   // ook na het herladen van de pagina tijdens een vlucht.
   addEventListener('pointerdown',startAudio);

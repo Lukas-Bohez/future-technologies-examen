@@ -528,7 +528,7 @@ func TestVolgNabij(t *testing.T) {
 // De speler die in het spel gekozen is, krijgt de module. -slot gaat voor, en
 // een oudere server zonder keuze werkt zoals voordien.
 func TestVolgGekozenSpeler(t *testing.T) {
-	een, min1 := 1, -1
+	een, min1, uit := 1, -1, golfwachtUit
 	peers := []piloot{{Mode: "vlucht", Slot: 0, Gap: 5}, {Mode: "vlucht", Slot: 1, Gap: 2}}
 	for _, c := range []struct {
 		golfwacht *int
@@ -539,9 +539,24 @@ func TestVolgGekozenSpeler(t *testing.T) {
 		{&min1, -1, 5}, // automatisch
 		{&een, -1, 2},  // speler 2 gekozen
 		{&een, 0, 5},   // -slot 0 gaat voor
+		{&uit, 0, 5},   // -slot gaat ook voor op "uit"
 	} {
 		if z := volg(zeeAntwoord{Peers: peers, Golfwacht: c.golfwacht}, c.slot); z.Gap != c.wil {
 			t.Errorf("golfwacht %v slot %d: gap %v, wil %v", c.golfwacht, c.slot, z.Gap, c.wil)
 		}
+	}
+}
+
+// "Uit" in het spel: de module volgt niemand. De brug stuurt dan geen vlucht
+// door, dus de module piept niet en kent geen verbindingsfailsafe in de lucht.
+func TestVolgUit(t *testing.T) {
+	uit := golfwachtUit
+	z := volg(zeeAntwoord{Peers: []piloot{{Mode: "vlucht", Slot: 0, Gap: 1.3}}, Golfwacht: &uit}, -1)
+	if z.Mode != "dek" || z.Gap != 0 {
+		t.Fatalf("module uit: %+v, wil dek zonder gap", z)
+	}
+	// Een noodstop van de server blijft wel doorkomen.
+	if z := volg(zeeAntwoord{Mode: "stil", Golfwacht: &uit}, -1); z.Mode != "stil" {
+		t.Fatalf("noodstop met module uit: %+v", z)
 	}
 }

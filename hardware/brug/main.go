@@ -65,13 +65,18 @@ type zeeAntwoord struct {
 // worden die van de module: terugkeren of telemetrie weg geeft een failsafe.
 func volg(a zeeAntwoord, slot int) zee {
 	z := zee{Mode: "dek", T: a.T, Revision: a.Revision}
-	// -slot gaat voor; anders de speler die in het spel gekozen is.
-	if slot < 0 && a.Golfwacht != nil && *a.Golfwacht >= 0 {
-		slot = *a.Golfwacht
-	}
 	if a.Mode == "stil" {
 		z.Mode = "stil"
 		return z
+	}
+	// Een noodstop hierboven geldt altijd. -slot gaat voor; anders de speler die in het spel gekozen is.
+	if slot < 0 && a.Golfwacht != nil {
+		switch g := *a.Golfwacht; {
+		case g >= 0:
+			slot = g
+		case g == golfwachtUit:
+			return z // in het spel op "uit" gezet: de module volgt niemand en zwijgt
+		}
 	}
 	// beter: wie vliegt gaat voor, daarna het laagste dek.
 	beter := func(q, p *piloot) bool {
@@ -109,6 +114,9 @@ func volg(a zeeAntwoord, slot int) zee {
 }
 
 const klant = "golfwacht-module"
+
+// golfwachtUit: in het spel gekozen dat de module niemand volgt.
+const golfwachtUit = -2
 
 func main() {
 	poort := flag.String("poort", "", "seriële poort, bv. COM3 of /dev/ttyUSB0 (leeg = de enige die er is)")
