@@ -8,3 +8,6 @@
 *.jpg binary
 *.ico binary
 *.bin binary
+
+# Windows-scripts houden CRLF, anders leest cmd.exe ze soms verkeerd
+*.cmd text eol=crlf

@@ -30,6 +30,7 @@ npm test
 go test -timeout 30s ./...
 python -m unittest discover tools/crazyflie
 go run .
+.\start.cmd       # Windows: stopt oude versies, bouwt en start server + golfwacht-brug (-Pull, -Usb, -GeenModule, -Stop)
 
 cd hardware        # aparte Go-module, valt niet onder go test ./... in de root
 go test ./...      # golfwacht-logica en brug, zonder hardware

@@ -29,3 +29,4 @@ cache/
 # Wi-Fi-wachtwoord van de golfwacht
 hardware/golfwacht-wifi/geheim.h
 hardware/*.exe
+/getij-server.exe
