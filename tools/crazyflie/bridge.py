@@ -37,7 +37,8 @@ class Craft(Protocol):
     def height(self) -> float: ...
     def takeoff(self) -> None: ...
     def land(self) -> None: ...
-    def stop_motors(self) -> None: ...
+    # True als de motorstop bevestigd is, False als enkel het verzoek is verstuurd.
+    def stop_motors(self) -> bool: ...
     def sticks(self, lr: int, fb: int, ud: int, yaw: int) -> None: ...
 
 
@@ -112,7 +113,7 @@ class Bridge:
                 self.craft.land()
             elif cmd == "emergency":
                 try:
-                    self.craft.stop_motors()
+                    confirmed = self.craft.stop_motors()
                 except Exception as err:  # motorstop geweigerd: dan meteen landen, en dat melden
                     try:
                         self.craft.land()
@@ -121,6 +122,9 @@ class Bridge:
                         return reply("error motorstop en landing geweigerd")
                     self.log(f"#{seq} motorstop geweigerd ({err}), landing gestart")
                     return reply("error motorstop geweigerd, landing gestart")
+                if not confirmed:
+                    self.log(f"#{seq} motorstopverzoek verzonden, motorstatus onbevestigd")
+                    return reply("error motorstopverzoek verzonden, motorstatus onbevestigd")
             elif cmd.startswith("rc "):
                 parts = cmd.split()
                 if len(parts) != 5:
@@ -190,7 +194,7 @@ class Bridge:
     def local_kill(self) -> None:
         """Noodstop vanaf het toetsenbord van deze laptop, zonder omweg via de server."""
         self.killed = True
-        self.log("NOODSTOP (spatie): motoren uit, brug vergrendeld")
+        self.log("NOODSTOP (spatie): motorstop gevraagd, brug vergrendeld")
         try:
             self.craft.stop_motors()
         except Exception as err:  # noqa: BLE001
@@ -265,12 +269,13 @@ class SimCraft:
             self.flying, self._height, self._climb = False, 0.0, 0.0
             self.log.append("land")
 
-    def stop_motors(self) -> None:
+    def stop_motors(self) -> bool:
         with self.lock:
             if self.refuse_motor_stop and self.flying:
                 raise RuntimeError("motorstop geweigerd")
             self.flying, self._height, self._climb = False, 0.0, 0.0
             self.log.append("stop")
+            return True
 
     def sticks(self, lr: int, fb: int, ud: int, yaw: int) -> None:
         with self.lock:
@@ -314,6 +319,7 @@ class CrazyflieCraft:
         self._z = None
         self._last_log_at = None
         self._sensor_lockout = False
+        self._stop_requested = False
         self._link = True
         self.scf = SyncCrazyflie(uri, cf=Crazyflie(rw_cache="./cache"))
         self.scf.open_link()
@@ -372,6 +378,8 @@ class CrazyflieCraft:
 
     def takeoff(self) -> None:
         with self.lock:
+            if self._stop_requested:
+                raise RuntimeError("noodstop actief: controleer het toestel en herstart de brug")
             if not self._flow_deck_ready:
                 raise RuntimeError("opstijgen vereist een gedetecteerd Flow deck v2")
             if self._sensor_lockout or not self._link or not self._fresh_telemetry(time.monotonic()):
@@ -387,11 +395,13 @@ class CrazyflieCraft:
             if self.mode in ("opstijgen", "vlucht"):
                 self.mode, self.stick = "landen", (0, 0, 0, 0)
 
-    def stop_motors(self) -> None:
+    def stop_motors(self) -> bool:
         with self.lock:
-            self.mode = "grond"
+            self._stop_requested = True
             self.cf.commander.send_stop_setpoint()
+            self.mode = "grond"
             self.cf.loc.send_emergency_stop()
+            return False  # cflib verstuurt het verzoek en meldt geen fysieke motorstatus.
 
     def sticks(self, lr: int, fb: int, ud: int, yaw: int) -> None:
         with self.lock:

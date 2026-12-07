@@ -92,6 +92,7 @@ class EchteSensorvoorwaarden(unittest.TestCase):
         craft._link = True
         craft._flow_deck_ready = False
         craft._sensor_lockout = False
+        craft._stop_requested = False
         craft._last_log_at = None
         craft.mode, craft.target_z = "grond", 0.0
         self.craft = craft
@@ -119,6 +120,17 @@ class EchteSensorvoorwaarden(unittest.TestCase):
         args, _ = self.craft.cf.commander.send_hover_setpoint.call_args
         self.assertEqual(args[:3], (0., 0., 0.))
         self.assertLess(args[3], .8)
+
+    def test_onbevestigde_motorstop_slaagt_niet_als_grondtest(self):
+        self.craft._flow_deck_ready = True
+        self.craft._on_log(0, {"pm.vbat": 4.0, "stateEstimate.z": 0.0}, None)
+        bridge = Bridge("http://onbereikbaar", TOKEN, self.craft, log=lambda _: None)
+        self.assertIn("motorstatus onbevestigd", bridge.execute({"cmd": "emergency", "need_ack": True}))
+        self.craft.cf.commander.send_stop_setpoint.assert_called_once()
+        self.craft.cf.loc.send_emergency_stop.assert_called_once()
+        with self.assertRaisesRegex(RuntimeError, "noodstop actief"):
+            self.craft.takeoff()
+        self.craft.cf.platform.send_arming_request.assert_not_called()
 
 
 def free_port():
