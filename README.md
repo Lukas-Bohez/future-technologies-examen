@@ -2,7 +2,7 @@
 
 Getij is een Babylon.js-vliegsimulator voor bezoekers van een roboticalabo. Bestuur de oranje drone, daal bewust te laag en kijk hoe de hoogtebeveiliging ingrijpt. Kies 64, 256 of 1.000 toestellen inclusief je eigen drone.
 
-**[Speel de zee-demo](https://lukas-bohez.github.io/future-technologies-examen/ocean.html)** · [Pitch van drie minuten](docs/pitch.md)
+**[Speel de zee-demo](https://lukas-bohez.github.io/future-technologies-examen/)** · [Boswacht-kaart](https://lukas-bohez.github.io/future-technologies-examen/bos.html) · [Pitch van drie minuten](docs/pitch.md)
 
 [DJI-compatibiliteit en Go-tafelproef](docs/hardware.md) · [Testverslag](docs/testverslag.md) · [AI-verantwoording](docs/ai-verantwoording.md)
 
@@ -12,7 +12,7 @@ Start de vlucht. Met **Z/S** kantel je de neus en vlieg je voor- of achteruit. M
 
 ## Lokaal met Go
 
-Met Go 1.22 of hoger start je vanaf de projectmap met **go run .**. Open http://localhost:4175/ocean.html. De zee gebruikt WebGL en haalt Babylon.js 8.0.0 op via jsDelivr.
+Met Go 1.22 of hoger start je vanaf de projectmap met **go run .**. Open [Getij](http://127.0.0.1:4175/) in je browser. De zee gebruikt WebGL en haalt Babylon.js 8.0.0 op via jsDelivr.
 
 Voor de gedeelde zee start je op één laptop **go run . -listen 0.0.0.0:4175**. Gebruik een vertrouwd klasnetwerk waarop de host bereikbaar is. Open op beide laptops hetzelfde adres, bijvoorbeeld **http://192.168.1.10:4175/ocean.html** met het LAN-IP van je host. Wie als eerste de vlucht start, bestuurt de oranje drone. Beide schermen tekenen de zwerm met dezelfde golfklok. Iedereen kan de noodstop bedienen. Na twee seconden zonder stuurbericht neemt de simulator over en landt de drone op het dek, ook als niemand meer meekijkt. Kies Nieuwe oefening om opnieuw te beginnen.
 

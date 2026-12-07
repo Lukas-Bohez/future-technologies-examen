@@ -99,6 +99,10 @@ function launch(B){
   const daylight=B.Color4.FromHexString('#b1d5d4ff');
   const overcast=B.Color4.FromHexString('#738694ff');
   reset();
+  scene.onAfterRenderObservable.addOnce(()=>{
+    el('sea-loading').hidden=true;
+    el('sea-hud').hidden=false;
+  });
   function receive(f){
     if(revision!==f.Revision||f.Mode!=='vlucht')operator=false;
     revision=f.Revision;
@@ -180,4 +184,14 @@ function launch(B){
   });
   window.addEventListener('resize',()=>engine.resize());
 }
-window.addEventListener('load',()=>{try{launch(window.BABYLON)}catch(e){el('log').textContent=e.message;}});
+window.addEventListener('load',()=>{
+  try{
+    launch(window.BABYLON);
+  }catch(error){
+    console.error(error);
+    el('fly').disabled=true;
+    el('sea-loading').textContent=window.BABYLON
+      ? 'De 3D-weergave kon niet starten. Controleer of WebGL beschikbaar is en herlaad.'
+      : 'Babylon.js kon niet laden. Controleer je internetverbinding en herlaad.';
+  }
+});

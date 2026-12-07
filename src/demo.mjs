@@ -17,18 +17,19 @@ for (const sector of sectors) {
   const b = document.createElement('button'); b.textContent = sector;
   b.onclick = () => command('search',sector); el('sectors').append(b);
 }
-try {
-  const info = await fetch('./api/room').then(r=>r.ok?r.json():null);
-  if (info?.type === 'boswacht') {
-    shared = true;
+async function connect() {
+  if (location.hostname.endsWith('github.io')) return;
+  try {
+    const res = await fetch('./api/room', { signal: AbortSignal.timeout(1500) });
+    if (!res.ok || (await res.json()).type !== 'boswacht') return;
     const stream = new EventSource('./api/events');
     stream.onmessage = e => {
       const data = JSON.parse(e.data); snapshot=data.state; revision=data.revision;
-      connected=true; el('network').textContent='Gedeelde vlucht · '+data.clients+' scherm(en)';
+      shared=connected=true; el('network').textContent='Gedeelde vlucht · '+data.clients+' scherm(en)';
     };
     stream.onerror = () => { connected=false; el('network').textContent='Verbinding onderbroken'; };
-  }
-} catch { /* Static hosting runs the standalone exercise. */ }
+  } catch { /* Op statische hosting werkt de kaart lokaal. */ }
+}
 
 const canvas=el('map'), ctx=canvas.getContext('2d');
 let width=0, height=0, backdrop;
@@ -69,11 +70,13 @@ function resize() {
   }
 }
 new ResizeObserver(resize).observe(canvas); resize();
+const loading=el('map-loading');
 let before=performance.now(), lastStatus=0;
 function draw(now) {
   const dt=Math.min(.1,(now-before)/1000); before=now;
   if (!shared) world.tick(dt);
   ctx.clearRect(0,0,width,height); ctx.drawImage(backdrop,0,0,width,height);
+  if (!loading.hidden) loading.hidden=true;
   let air=0, unknown=0;
   const dense=snapshot.drones.length>256;
   for(const d of snapshot.drones) {
@@ -98,3 +101,4 @@ function draw(now) {
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
+connect();

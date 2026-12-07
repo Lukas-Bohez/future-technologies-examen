@@ -8,7 +8,7 @@ Getij simuleert een dronezwerm boven een voxelzee. Lukas werkt aan de Babylon-in
 
 - `ocean.html` en `src/sea.mjs` vormen de Babylon-demo. `src/sea-physics.mjs` berekent de golven en hoogtebeveiliging voor de solo-oefening.
 - `main.go` serveert de pagina's. `sea_room.go` bewaart de gedeelde zeevlucht voor piloot en meekijkers.
-- `index.html`, `src/demo.mjs` en `src/world.mjs` vormen de 2D-vluchtleidingskaart met zoekwedstrijd.
+- `index.html` opent de zee-demo. `bos.html`, `src/demo.mjs` en `src/world.mjs` vormen de 2D-vluchtleidingskaart met zoekwedstrijd.
 - `internal/telemetry/`, `drone_status.go` en `cmd/dronebench/` lezen meetgegevens voor de hardwareproef. [API en compatibiliteit](docs/hardware.md)
 - **Echte toestellen besturen:**
   - `internal/safety/` is de Go-versie van `src/flight-safety.mjs`, met dezelfde testgevallen.

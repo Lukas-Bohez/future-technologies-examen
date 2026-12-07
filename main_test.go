@@ -9,6 +9,24 @@ import (
 	"testing"
 )
 
+func TestWebpaginas(t *testing.T) {
+	r := room{}
+	handler := r.handler()
+	for _, route := range []struct{ path, contentType, body string }{
+		{"/", "text/html", `url=./ocean.html`},
+		{"/ocean.html", "text/html", `id="sea"`},
+		{"/bos.html", "text/html", `id="map"`},
+	} {
+		t.Run(route.path, func(t *testing.T) {
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, route.path, nil))
+			if res.Code != http.StatusOK || !strings.HasPrefix(res.Header().Get("Content-Type"), route.contentType) || !strings.Contains(res.Body.String(), route.body) {
+				t.Fatalf("%s: status %d, Content-Type %q, verwacht %q in de respons", route.path, res.Code, res.Header().Get("Content-Type"), route.body)
+			}
+		})
+	}
+}
+
 func TestStopAndFaults(t *testing.T) {
 	for _, fault := range []string{"wind", "regen", "verbinding", "batterij", "verdwenen"} {
 		r := room{state: newFlight(1000)}
