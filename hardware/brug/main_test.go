@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go.bug.st/serial/enumerator"
 	"io"
 	"math"
 	"net/http"
@@ -593,5 +594,22 @@ func TestBewakerGeluid(t *testing.T) {
 	}
 	if z := volg(zeeAntwoord{Peers: []piloot{{Mode: "vlucht", Gap: 3, Stil: true}}}, -1); !z.Stil {
 		t.Fatal("volg geeft Stil niet door")
+	}
+}
+
+func TestBrugKiestDeEnigeUSBPoort(t *testing.T) {
+	bt := func(n string) *enumerator.PortDetails { return &enumerator.PortDetails{Name: n} }
+	usb := &enumerator.PortDetails{Name: "COM3", IsUSB: true, VID: "10C4", PID: "EA60"}
+	if got, err := kiesUitLijst([]*enumerator.PortDetails{bt("COM4"), usb, bt("COM5"), bt("COM7")}); err != nil || got != "COM3" {
+		t.Fatalf("met Bluetooth-poorten erbij: %q, %v", got, err)
+	}
+	if got, err := kiesUitLijst([]*enumerator.PortDetails{bt("COM1")}); err != nil || got != "COM1" {
+		t.Fatalf("enige poort: %q, %v", got, err)
+	}
+	if _, err := kiesUitLijst([]*enumerator.PortDetails{bt("COM4"), bt("COM5")}); err == nil {
+		t.Fatal("zonder USB-poort moet de brug om -poort vragen")
+	}
+	if _, err := kiesUitLijst(nil); err == nil {
+		t.Fatal("zonder poorten moet de brug een fout geven")
 	}
 }

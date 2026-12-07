@@ -243,6 +243,7 @@ func main() {
 	benchMock := flag.Bool("bench-mock", false, "start de tafelproef met een lokale nep-Tello")
 	browser := flag.Bool("browser", true, "open Getij in de standaardbrowser na het starten")
 	lan := flag.Bool("lan", true, "zoek andere Getij-servers op het lokale netwerk en speel in dezelfde zee")
+	module := flag.String("module", "usb", "Golfwacht-module: usb, wifi of uit (enkel als deze build de brug bevat)")
 	flag.Parse()
 	if *benchMock && (*tello != "" || *telloCmd != "" || *telloArm || *djiToken != "") {
 		log.Fatal("gebruik -bench-mock zonder fysieke hardwareopties")
@@ -312,6 +313,7 @@ func main() {
 		}
 	}
 	log.Printf("Getij op %s · open %s · sluit dit venster om te stoppen", *addr, page)
+	startGolfwacht(listener.Addr().String(), *module)
 	if *browser {
 		if err := openBrowser(page); err != nil {
 			log.Printf("browser openen lukte niet (%v): open %s zelf", err, page)

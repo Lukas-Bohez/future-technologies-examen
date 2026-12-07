@@ -28,6 +28,7 @@ import (
 	"boswacht/hardware/golfwacht"
 
 	"go.bug.st/serial"
+	"go.bug.st/serial/enumerator"
 )
 
 // zee is wat de module moet weten over de drone die ze bewaakt. Kam,
@@ -505,14 +506,34 @@ func kiesPoort(naam string) (string, error) {
 	if naam != "" {
 		return naam, nil
 	}
-	lijst, err := serial.GetPortsList()
+	lijst, err := enumerator.GetDetailedPortsList()
 	if err != nil {
 		return "", err
 	}
-	if len(lijst) != 1 {
-		return "", fmt.Errorf("kies een poort met -poort, gevonden: %v", lijst)
+	return kiesUitLijst(lijst)
+}
+
+// kiesUitLijst kiest de module zonder -poort: de enige poort, of anders de
+// enige USB-poort. Een laptop heeft vaak ook Bluetooth-poorten (COM4, COM5...)
+// en de ESP32 hangt via een USB-naar-UART-chip (CP210x, CH340).
+func kiesUitLijst(lijst []*enumerator.PortDetails) (string, error) {
+	if len(lijst) == 1 {
+		return lijst[0].Name, nil
 	}
-	return lijst[0], nil
+	var usb, alle []string
+	for _, p := range lijst {
+		alle = append(alle, p.Name)
+		if p.IsUSB {
+			usb = append(usb, p.Name)
+		}
+	}
+	if len(usb) == 1 {
+		return usb[0], nil
+	}
+	if len(alle) == 0 {
+		return "", fmt.Errorf("geen seriële poort gevonden: steek de module in")
+	}
+	return "", fmt.Errorf("kies een poort met -poort, gevonden: %v", alle)
 }
 
 func haal(web *http.Client, server string, slot int, z *zee) error {
