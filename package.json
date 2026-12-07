@@ -1,5 +1,5 @@
 {
-  "name": "swarmsafe",
+  "name": "boswacht",
   "version": "1.0.0",
   "private": true,
   "description": "Veilige dronezwerm in de browser: 1000 drones, echte failsafes, voxelwereld.",

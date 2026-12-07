@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Afspraken voor iedereen die aan SwarmSafe werkt: Lukas, Elias, Claude en ChatGPT.
+Afspraken voor iedereen die aan Boswacht werkt: Lukas, Elias, Claude en ChatGPT.
 
 ## Project
 
-SwarmSafe simuleert een zwerm kleine drones (DJI Mini-klasse, < 250 g) in de browser, met failsafes die zo dicht mogelijk bij echte hardware liggen. Een Go-backend koppelt laptops aan elkaar en praat met een echte Tello EDU.
+Boswacht simuleert een zwerm kleine drones (DJI Mini-klasse, < 250 g) in de browser, met failsafes die zo dicht mogelijk bij echte hardware liggen. Een Go-backend koppelt laptops aan elkaar en praat met een echte Tello EDU.
 
 - `src/sim/`: simulatiekern in TypeScript, zonder browser-API's. Hier zitten fysica, weer, batterij, verbinding en failsafes.
 - `src/render/`, `src/ui/`, `src/game/`, `src/input/`, `src/net/`: alles wat de browser nodig heeft.
