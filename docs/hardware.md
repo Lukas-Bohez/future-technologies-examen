@@ -77,7 +77,7 @@ De bediening gebeurt met `POST /api/hardware/pilot`, alleen vanaf de servercompu
    - de telemetrie is vers;
    - de batterij staat op minstens 50%;
    - het weer is goed. De Tello meet zelf geen wind of regen: geef die door met `{"action": "weather", "wind_mps": 2, "raining": false}`.
-4. Sturen gebeurt met `{"action": "rc", "rc": "lr fb ud yaw"}`. Elke waarde ligt tussen -100 en 100 en wordt begrensd tot 30. Boven 2 m stijgt de drone niet verder.
+4. Sturen gebeurt met `{"action": "rc", "rc": "lr fb ud yaw"}`. Elke waarde ligt tussen -100 en 100 en wordt begrensd tot 30. Boven 1,5 m stijgt de drone niet verder, en boven 1,65 m duwt de server hem terug naar beneden. Dat is de grens uit de hackathonregels.
 
 Elke `rc` of `heartbeat` telt als teken dat de piloot er nog is:
 

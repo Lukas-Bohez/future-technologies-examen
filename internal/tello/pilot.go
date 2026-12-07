@@ -16,7 +16,9 @@ import (
 type Config struct {
 	// Armed moet expliciet aan staan (vlag -tello-arm). Zonder dat vertrekt er geen vliegcommando.
 	Armed bool
-	// MaxHeight in meter: boven deze hoogte negeren we "omhoog".
+	// MaxHeight in meter: boven deze hoogte negeren we "omhoog". Duidelijk erboven (bv. door
+	// een windstoot of een opwaartse luchtstroom) duwen we de drone terug naar beneden.
+	// De hackathonregels laten binnen maximaal 1,5 m toe.
 	MaxHeight float64
 	// MaxRC begrenst de stickwaarden (Tello: -100..100).
 	MaxRC int
@@ -30,7 +32,7 @@ type Config struct {
 
 // DefaultConfig past bij een tafel- of klasproef binnen in een afgebakende zone.
 func DefaultConfig() Config {
-	return Config{MaxHeight: 2, MaxRC: 30, TakeoffMinBattery: 50, HoldAfter: time.Second, LandAfter: 3 * time.Second, TakeoffTimeout: 20 * time.Second}
+	return Config{MaxHeight: 1.5, MaxRC: 30, TakeoffMinBattery: 50, HoldAfter: time.Second, LandAfter: 3 * time.Second, TakeoffTimeout: 20 * time.Second}
 }
 
 // Status is wat de browser of de vluchtleider ziet.
@@ -246,6 +248,9 @@ func (p *Pilot) Land() {
 	_ = p.link.Fire("land")
 }
 
+// overshoot is hoeveel de drone boven MaxHeight mag zweven voor we hem terugduwen (meetruis).
+const overshoot = .15
+
 // RC stuurt de sticks: links/rechts, voor/achter, op/neer, draaien. Elke rc telt als hartslag.
 func (p *Pilot) RC(now time.Time, lr, fb, ud, yaw int) error {
 	p.mu.Lock()
@@ -260,8 +265,13 @@ func (p *Pilot) RC(now time.Time, lr, fb, ud, yaw int) error {
 	p.holding = false
 	c := func(v int) int { return max(-p.cfg.MaxRC, min(p.cfg.MaxRC, v)) }
 	lr, fb, ud, yaw = c(lr), c(fb), c(ud), c(yaw)
-	if p.decision.Altitude != nil && *p.decision.Altitude >= p.cfg.MaxHeight && ud > 0 {
-		ud = 0
+	if alt := p.decision.Altitude; alt != nil {
+		switch {
+		case *alt > p.cfg.MaxHeight+overshoot:
+			ud = -p.cfg.MaxRC / 2
+		case *alt >= p.cfg.MaxHeight && ud > 0:
+			ud = 0
+		}
 	}
 	return p.link.Fire(fmt.Sprintf("rc %d %d %d %d", lr, fb, ud, yaw))
 }

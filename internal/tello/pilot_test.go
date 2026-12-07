@@ -280,15 +280,27 @@ func TestSticksBegrensdEnPlafond(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "rc begrensd", func() bool { return r.mock.Count("rc 30 -30 30 5") == 1 })
-	// Op het plafond: niet hoger.
+	// Op het plafond van 1,5 m (hackathonregel): niet hoger.
+	if got := DefaultConfig().MaxHeight; got != 1.5 {
+		t.Fatalf("plafond %.1f m, de regels zeggen 1,5 m", got)
+	}
 	r.mock.mu.Lock()
-	r.mock.height = 2.1
+	r.mock.height = 1.55
 	r.mock.mu.Unlock()
 	r.tick(50 * time.Millisecond)
 	if err := r.pilot.RC(r.now, 0, 0, 50, 0); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "op het plafond geen stijgen", func() bool { return r.mock.Count("rc 0 0 0 0") >= 1 })
+	// Erboven geduwd: terug naar beneden, ook als de piloot stijgen vraagt.
+	r.mock.mu.Lock()
+	r.mock.height = 1.9
+	r.mock.mu.Unlock()
+	r.tick(50 * time.Millisecond)
+	if err := r.pilot.RC(r.now, 0, 0, 50, 0); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "boven het plafond: dalen", func() bool { return r.mock.Count("rc 0 0 -15 0") >= 1 })
 	for _, c := range r.mock.Received() {
 		if strings.HasPrefix(c, "rc 0 0 30") {
 			t.Fatalf("stijgen boven het plafond: %q", c)
