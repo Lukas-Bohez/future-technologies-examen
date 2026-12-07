@@ -4,13 +4,15 @@
 <section class="ops toolbar" aria-label="Vlucht en reddingsmissie"><button id="fly" disabled>Start vlucht</button><button id="photo" disabled>Maak foto (F)</button><button id="camera-mode">Cockpitcamera (C)</button><button id="overview">Kaartoverzicht</button><button id="kill">■ Noodstop</button><button id="again">Nieuwe oefening</button></section>
 <section class="view"><canvas id="sea" aria-label="Voxelzee met bestuurbare drone en autonome zwerm" tabindex="0"></canvas>
 <div id="sea-loading" role="status">De voxelzee wordt geladen…</div>
-<div id="sea-hud" class="hud" hidden><b id="alarm" role="status"></b><span id="meter"></span> vrije hoogte</div>
+<div id="sea-hud" class="hud" hidden><b id="alarm" role="status"></b><span id="meter"></span> vrije hoogte<br><span id="radio"></span></div>
 <div class="caption"><b id="mission-count" role="status">Reddingsmissie</b><br><span id="rescued-total"></span><br><span id="course-count"></span></div>
 <div id="reticle" aria-hidden="true" hidden>+</div></section>
 <section class="controls"><div><h2>Vluchtbesturing</h2><p><strong id="forward-keys">Z/S</strong> vooruit/achteruit · <strong id="side-keys">Q/D</strong> zijwaarts · <strong id="height-keys">E/A</strong> stijgen/dalen<br><strong>↑/↓</strong> fijne pitch · <strong>←/→</strong> draaien · <strong>Spatie</strong> noodstop</p>
 <div id="pad" aria-label="Aanraakbesturing"></div></div></section>
 <p id="log" role="status"></p>
+<section class="ops exercise" aria-label="Waterfles zoeken"><button id="search-start" disabled>Start fleszoektocht</button><span id="search-info" role="status" hidden></span></section>
+<details class="ai-report"><summary>Wat doen de autonome drones?</summary><p id="civilian-decisions"></p></details>
 <figure id="photo-preview" hidden><img id="photo-image" alt="Reddingsfoto uit de volgcamera"><figcaption id="photo-label"></figcaption></figure>
-<section class="ops exercise" aria-label="Instellingen en storingsproef"><label>Civiele drones <select id="size"><option>64</option><option>256</option><option selected>1000</option></select></label><label>Storing <select id="sea-fault"><option value="wind">Windstoot</option><option value="regen">Regenbui</option><option value="batterij">Lage batterij</option><option value="telemetrie">Drone verdwijnt</option></select></label><button id="trigger-fault" disabled>Activeer storing</button></section></main>
+<section class="ops exercise" aria-label="Instellingen en storingsproef"><label>Civiele drones <select id="size"><option selected>6</option><option>12</option><option value="1000">1.000 · belastingproef</option></select></label><label>Storing <select id="sea-fault"><option value="wind">Windstoot</option><option value="regen">Regenbui</option><option value="batterij">Lage batterij</option><option value="telemetrie">Drone verdwijnt</option></select></label><button id="trigger-fault" disabled>Activeer storing</button></section></main>
 <script src="https://cdn.jsdelivr.net/npm/babylonjs@8.0.0/babylon.js" defer></script>
 <script type="module" src="./src/sea.mjs" onerror="document.getElementById('sea-loading').textContent = location.protocol === 'file:' ? 'Open Getij via de lokale webserver of GitHub Pages.' : 'De voxelzee kon niet laden. Herlaad de pagina.'"></script></html>

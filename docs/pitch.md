@@ -10,8 +10,8 @@ Klik op **Start vlucht**. Houd **A** ingedrukt op AZERTY, of **Q** op QWERTY. De
 
 ## 1:20–2:10 · Geef de besturing door
 
-Zoek een rood baken, richt de drone op de persoon en druk op **F** zodra het vizier oplicht. De foto telt mee voor alle spelers. Volg daarna de gele ringen richting het bos. De vlieghulp helpt bijsturen als je dicht bij de juiste koers komt. Bij een obstakel remt de drone en probeert hij erboven te klimmen. Met **C** schakel je tussen de volgcamera en de cockpit.
+Zoek een rood baken, richt de drone op de persoon en druk op **F** zodra het vizier oplicht. De foto telt mee voor alle spelers. Volg daarna de gele ringen tussen de bomen en door de grot. De vlieghulp corrigeert lichtjes je koers en remt voor een stam of een plafond. Met **C** schakel je tussen de volgcamera en de cockpit.
 
 ## 2:10–3:00 · Laat multiplayer en de noodstop zien
 
-Laat een teamgenoot naast jou opstijgen. Iedereen bestuurt een eigen toestel en ziet de gezamenlijke reddingsteller. De civiele drones vliegen ondertussen hun eigen routes. Toon de gezamenlijke noodstop. Leg uit dat de reddingsvlucht in de browser een simulatie is en dat de aparte hardwaretafel verbinding, noodstop en verbindingsverlies met de tafelopstelling controleert.
+Laat een teamgenoot naast jou opstijgen. Iedereen bestuurt een eigen toestel en ziet de gezamenlijke reddingsteller. Open **Wat doen de autonome drones?** om te tonen hoe een toestel uitwijkt, een noodsignaal volgt of terugkeert om te laden. Toon de gezamenlijke noodstop. De reddingsvlucht draait in de browser. De aparte hardwaretafel test verbinding, noodstop en verbindingsverlies met de tafelopstelling.

@@ -1,4 +1,4 @@
-import {CAMERA,COAST_BOUNDS,COAST_CEILING,FOREST_RINGS,PEOPLE,SHORE_Z,coastHeight,landUnderDrone,personFloor,personTop} from './coast.mjs';
+import {CAMERA,COAST_CEILING,PEOPLE,SHORE_Z,coastHeight,flightBlocked,flightGround,forestCourse,landUnderDrone,limitFlight,personFloor,personTop} from './coast.mjs';
 
 // Spelmeters en spelgrenzen voor het virtuele golfbassin.
 export const tile = 2, clearance = 1.2;
@@ -10,9 +10,9 @@ export function surface(x,z,t) {
   return Math.max(coastHeight(x,z),wave(x,z,t));
 }
 // De omhullende straal van 1,24 m dekt de romp bij elke draairichting.
-export function terrainUnderDrone(x,z,t,scale=1) {
+export function terrainUnderDrone(x,z,t,scale=1,flightY=Infinity) {
   const radius=1.24*scale;
-  let crest=landUnderDrone(x,z,radius);
+  let crest=Number.isFinite(flightY)?flightGround(x,z,flightY,radius):landUnderDrone(x,z,radius);
   for(let u=Math.round((x-radius)/tile);u<=Math.round((x+radius)/tile);u++){
     for(let v=Math.round((z-radius)/tile);v<=Math.round((z+radius)/tile);v++){
       crest=Math.max(crest,wave(u*tile,v*tile,t));
@@ -26,8 +26,18 @@ export function returnToDeck(p,dt,t,people=PEOPLE) {
   p.pitch=p.roll=0;
   p.vx=p.vz=0;
   if(distance>5*dt){
-    p.x-=p.x/distance*5*dt;
-    p.z-=p.z/distance*5*dt;
+    let dx=-p.x,dz=-p.z;
+    if(p.y<9&&p.z>60&&p.z<72&&Math.abs(p.x)<3){dx=-p.x*.75;dz=60-p.z;}
+    const heading=Math.atan2(dx,dz), step=Math.min(5*dt,Math.hypot(dx,dz));
+    let moved=false;
+    for(const angle of [0,.8,-.8,1.4,-1.4]){
+      const {x,z}=limitFlight(p.x+Math.sin(heading+angle)*step,p.z+Math.cos(heading+angle)*step);
+      if(flightBlocked(x,p.y,z))continue;
+      p.x=x;p.z=z;moved=true;
+      break;
+    }
+    const lift=Math.min(COAST_CEILING,p.y+2*dt);
+    if(!moved&&!flightBlocked(p.x,lift,p.z))p.y=lift;
     maintainClearance(p,p.y,t,people);
     return false;
   }
@@ -41,7 +51,7 @@ export function returnToDeck(p,dt,t,people=PEOPLE) {
 
 function seaFloorAtPilot(p,t,people){
   const tilt=.86*(Math.abs(Math.sin(p.pitch||0))+Math.abs(Math.sin(p.roll||0)));
-  return Math.max(terrainUnderDrone(p.x,p.z,t),personFloor(p.x,p.z,t,wave,people))+hullDepth+tilt;
+  return Math.max(terrainUnderDrone(p.x,p.z,t,1,p.y),personFloor(p.x,p.z,t,wave,people))+hullDepth+tilt;
 }
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 function maintainClearance(p,requested,t,people){
@@ -57,12 +67,11 @@ export function clearanceForecast(p,t,people) {
   const tilt=.86*(Math.abs(Math.sin(p.pitch))+Math.abs(Math.sin(p.roll)));
   for(let step=1;step<=12;step++){
     const seconds=step*.125;
-    const x=clamp(p.x+p.vx*seconds,COAST_BOUNDS.minX,COAST_BOUNDS.maxX);
-    const z=clamp(p.z+p.vz*seconds,COAST_BOUNDS.minZ,COAST_BOUNDS.maxZ);
+    const {x,z}=limitFlight(p.x+p.vx*seconds,p.z+p.vz*seconds);
     const y=Math.min(COAST_CEILING,p.y+p.vy*seconds);
     const future=t+seconds;
-    const floor=Math.max(terrainUnderDrone(x,z,future),personFloor(x,z,future,wave,people))+hullDepth+tilt;
-    if(y-floor<clearance)return seconds;
+    const floor=Math.max(terrainUnderDrone(x,z,future,1,p.y),personFloor(x,z,future,wave,people))+hullDepth+tilt;
+    if(y-floor<clearance||flightBlocked(x,y,z))return seconds;
   }
   return 0;
 }
@@ -74,8 +83,7 @@ export function crossedRing(ring,previous,p) {
   return Math.hypot(x-ring.x,y-ring.y)<=ring.radius-.55;
 }
 
-function assistForest(p,input,weight){
-  const ring=FOREST_RINGS[p.ring||0];
+function assistForest(p,input,weight,ring){
   const distance=ring?ring.z-p.z:0;
   p.assisted=false;
   if(ring&&p.vz>.7&&distance>0&&distance<11&&Math.abs(ring.x-p.x)<6&&Math.abs(ring.y-p.y)<5){
@@ -84,14 +92,25 @@ function assistForest(p,input,weight){
     p.assisted=true;
   }
   if(p.z<SHORE_Z-6||Math.hypot(p.vx,p.vz)<.5)return;
-  const height=landUnderDrone(p.x+p.vx*.65,p.z+p.vz*.65)+hullDepth+clearance+.2;
-  if(height<=p.y)return;
+  const forwardZ=p.z+p.vz*.65, forwardX=p.x+p.vx*.65;
+  if(!flightBlocked(forwardX,p.y,forwardZ))return;
   p.vx*=.55;p.vz*=.55;
-  p.vy=Math.max(p.vy,Math.min(2.8,(height-p.y)*2));
+  if(!input.x&&ring){
+    const sideways=Math.max(-2,Math.min(2,ring.x-p.x));
+    if(!flightBlocked(p.x+sideways,p.y,forwardZ))p.vx+=sideways*weight;
+  }
   p.assisted=true;
 }
 
-export function advancePilot(p, input, dt, t, people=PEOPLE) {
+export function advancePilot(p, input, dt, t, people=PEOPLE,traffic=[]) {
+  let course=forestCourse(p.pattern||1);
+  if(p.courseNext&&t>=p.courseNext){
+    p.course=(p.course||1)+1;p.courseNext=0;p.ring=0;
+    const candidate=2+crypto.getRandomValues(new Uint32Array(1))[0]%15;
+    p.pattern=candidate===p.pattern?2+(candidate-1)%15:candidate;
+    course=forestCourse(p.pattern);
+  }
+  const ring=course[p.ring||0];
   const len=Math.max(1,Math.hypot(input.x,input.z));
   const side=input.x/len, forward=input.z/len;
   p.yaw=((p.yaw||0)+(input.yaw||0)*dt*1.6)%(2*Math.PI);
@@ -103,13 +122,35 @@ export function advancePilot(p, input, dt, t, people=PEOPLE) {
   p.vx=ease(p.vx,(side*cos+forward*sin)*7);
   p.vz=ease(p.vz,(forward*cos-side*sin)*7);
   p.vy=ease(p.vy,input.y*4);
-  assistForest(p,input,weight);
+  assistForest(p,input,weight,ring);
   const previous={x:p.x,y:p.y,z:p.z};
-  p.x=clamp(p.x+p.vx*dt,COAST_BOUNDS.minX,COAST_BOUNDS.maxX);
-  p.z=clamp(p.z+p.vz*dt,COAST_BOUNDS.minZ,COAST_BOUNDS.maxZ);
-  maintainClearance(p,clamp(p.y+p.vy*dt,-4,COAST_CEILING),t,people);
+  const next=limitFlight(p.x+p.vx*dt,p.z+p.vz*dt);
+  p.x=next.x;p.z=next.z;p.radioLimit=next.limited;
+  if(p.radioLimit)p.vx=p.vz=0;
+  let requested=clamp(p.y+p.vy*dt,-4,COAST_CEILING);
+  if(flightBlocked(p.x,requested,p.z)){
+    if(!flightBlocked(p.x,previous.y,p.z)){
+      requested=previous.y;p.vy=0;
+    }else{
+      p.x=previous.x;p.z=previous.z;p.vx=p.vz=0;
+      if(flightBlocked(p.x,requested,p.z)){requested=previous.y;p.vy=0;}
+    }
+    p.assisted=true;
+  }
+  maintainClearance(p,requested,t,people);
+  p.trafficLimit=traffic.some(other=>{
+    const distance=Math.hypot(p.x-other.x,p.z-other.z),before=Math.hypot(previous.x-other.x,previous.z-other.z);
+    return Math.abs(p.y-other.y)<1.15&&distance<1.7&&(distance<before||Math.abs(previous.y-other.y)>=1.15);
+  });
+  if(p.trafficLimit){
+    p.x=previous.x;p.z=previous.z;p.vx=p.vy=p.vz=0;
+    if(!flightBlocked(p.x,previous.y,p.z))maintainClearance(p,previous.y,t,people);
+  }
   p.alertIn=p.intervening?0:clearanceForecast(p,t,people);
-  if(crossedRing(FOREST_RINGS[p.ring||0],previous,p))p.ring=(p.ring||0)+1;
+  if(crossedRing(ring,previous,p)){
+    p.ring=(p.ring||0)+1;
+    if(p.ring===course.length)p.courseNext=t+3;
+  }
 }
 
 export function canPhotograph(p,target,t) {

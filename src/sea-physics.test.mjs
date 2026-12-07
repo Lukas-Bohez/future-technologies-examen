@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {advancePilot,canPhotograph,crossedRing,returnToDeck,wave,clearance} from './sea-physics.mjs';
-import {coastHeight,FOREST_RINGS,PEOPLE,TREES,obstacleTop} from './coast.mjs';
+import {coastHeight,flightBlocked,forestCourse,FOREST_RINGS,PEOPLE,RADIO,TREES} from './coast.mjs';
 test('Aanhoudend dalen bij bewegende golven en tegelovergangen houdt vrije hoogte',()=>{
   const p={x:-20,z:0,y:5};let warnings=0;
   for(let n=0;n<2400;n++){
@@ -80,11 +80,56 @@ test('De eerste ring telt alleen als de drone echt door de opening vliegt',()=>{
   assert.equal(crossedRing(ring,{...from,x:3},{...to,x:3}),false);
 });
 
-test('Boshulp remt en stijgt voor een boom op het vliegpad',()=>{
+test('Boshulp remt voor een stam op het vliegpad',()=>{
   const tree=TREES.find(item=>Math.abs(item.x)>10);
-  const p={x:tree.x,y:obstacleTop(tree.x,tree.z)-.4,z:tree.z-3.5,vz:6};
+  const p={x:tree.x,y:coastHeight(tree.x,tree.z)+2,z:tree.z-3.5,vz:6};
   advancePilot(p,{x:0,z:1,y:0},.05,0);
   assert.equal(p.assisted,true);
-  assert.ok(p.y>obstacleTop(tree.x,tree.z)-.4);
   assert.ok(p.vz<6);
+});
+
+test('Een piloot blijft onder het dak en kan door de grot vliegen',()=>{
+  const p={x:0,y:6.7,z:60.5,ring:2};
+  for(let n=0;n<150;n++){
+    advancePilot(p,{x:0,z:1,y:0},.02,n*.02);
+    assert.equal(flightBlocked(p.x,p.y,p.z),false);
+    assert.ok(p.y<9);
+  }
+  assert.ok(p.z>71);
+  assert.ok(p.ring>=4);
+});
+
+test('Een mislukte klim gaat door het middelpunt van de grot niet door het dak',()=>{
+  const p={x:0,y:6.7,z:66};
+  for(let n=0;n<120;n++)advancePilot(p,{x:0,z:0,y:1},.02,n*.02);
+  assert.ok(p.y<=9.08);
+  assert.equal(flightBlocked(p.x,p.y,p.z),false);
+});
+
+test('Nieuwe ringconfiguraties houden alle doorgangen vrij',()=>{
+  const p={x:0,y:7.3,z:73.8,ring:4,vz:5};
+  advancePilot(p,{x:0,y:0,z:1},.05,0);
+  assert.equal(p.ring,5);
+  advancePilot(p,{x:0,y:0,z:0},.02,3.2);
+  assert.equal(p.ring,0);
+  assert.equal(p.course,2);
+  assert.notDeepEqual(forestCourse(p.pattern),forestCourse(1));
+  for(let pattern=1;pattern<=16;pattern++){
+    for(const ring of forestCourse(pattern))assert.equal(flightBlocked(ring.x,ring.y,ring.z),false);
+  }
+});
+
+test('De zendergrens houdt de piloot binnen bereik',()=>{
+  const p={x:32,y:12,z:65,vz:6};
+  for(let n=0;n<650;n++)advancePilot(p,{x:0,y:0,z:1},.02,n*.02);
+  assert.ok(p.radioLimit);
+  assert.ok(Math.hypot(p.x-RADIO.x,p.z-RADIO.z)<=RADIO.range+1e-8);
+});
+
+test('Een piloot remt bij een drone recht voor zich',()=>{
+  const p={x:0,y:10,z:13,vz:3};
+  const traffic=[{x:0,y:10,z:14.8}];
+  for(let n=0;n<12;n++)advancePilot(p,{x:0,y:0,z:1},.05,n*.05,PEOPLE,traffic);
+  assert.ok(p.trafficLimit);
+  assert.ok(traffic[0].z-p.z>=1.7);
 });

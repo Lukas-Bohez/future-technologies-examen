@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {civilianFlight,civilianRoutes} from './civilians.mjs';
+import {autonomousDrones,beachVisitors,civilianFlight,civilianRoutes,stepAutonomousDrone,stepBeachVisitor} from './civilians.mjs';
 import {coastHeight,needsHelp,peopleForRound} from './coast.mjs';
 
 test('Duizend civiele drones blijven buiten de zone rond de dekken',()=>{
@@ -33,4 +33,31 @@ test('Nieuwe rondes verplaatsen mensen en spreiden de meldingen in de tijd',()=>
       assert.equal(Number.isFinite(coastHeight(person.x,person.z)),person.kind!=='zwemmer');
     }
   }
+});
+
+test('De kustverkenner volgt een noodsignaal en wijkt uit voor een naderende drone',()=>{
+  const [pilot]=autonomousDrones(6), floor=()=>0;
+  const emergency={x:pilot.x+8,z:pilot.z+5};
+  stepAutonomousDrone(pilot,0,.1,[],[emergency],floor,floor);
+  assert.equal(pilot.task,'houdt een noodsignaal in beeld');
+  const other={x:pilot.x+2,y:pilot.y,z:pilot.z+.3};
+  stepAutonomousDrone(pilot,0,.1,[other],[emergency],floor,floor);
+  assert.equal(pilot.task,'wijkt uit voor verkeer');
+  assert.ok(pilot.x<other.x-2);
+});
+
+test('Een civiele drone keert terug en landt met zijn batterijreserve',()=>{
+  const [drone]=autonomousDrones(6), ground=()=>.6;
+  for(let n=0;n<200;n++)stepAutonomousDrone(drone,79+n*.12,.12,[],[],ground,ground);
+  assert.equal(drone.task,'laadt op aan de kust');
+  assert.ok(Math.abs(drone.y-1.1)<.01);
+});
+
+test('Een strandbezoeker maakt ruimte voor een incident',()=>{
+  const [visitor]=beachVisitors();
+  const emergency={x:visitor.x+1,z:visitor.z};
+  const before=visitor.x;
+  stepBeachVisitor(visitor,0,.1,[visitor],[emergency]);
+  assert.equal(visitor.task,'maakt ruimte rond het incident');
+  assert.ok(visitor.x<before);
 });

@@ -12,11 +12,15 @@ Start de vlucht. Met **Z/S** kantel je de neus en vlieg je voor- of achteruit. M
 
 Kies **QWERTY** bij Toetsenbord voor **W/S** vooruit en achteruit, **A/D** zijwaarts en **E/Q** stijgen en dalen. Wissel met **C** tussen volgcamera en cockpitcamera. Met **Kaartoverzicht** zie je het hele gebied. Zoek de rode bakens, richt je neus op iemand en druk op **F** zodra het vizier oplicht. Blijf 3 tot 14 spelmeter boven de persoon. De laatste foto blijft in je browser. In multiplayer delen spelers de reddingsteller en krijgen ze tegelijk nieuwe oproepen.
 
-De 1.000 civiele drones hebben eigen filmroutes, hangen tussendoor stil en wijken in hoogte uit voor naderende spelers. Strandbezoekers bewegen langs de kust. De reddingsgevallen worden apart gesimuleerd en verschijnen geleidelijk, waaronder een zwemmer in nood en een bezoeker die onder het zand zit.
+Zes civiele drones patrouilleren, reageren op naderende piloten, houden mensen in nood in beeld en keren bij een lage batterij terug om te laden. Onder **Wat doen de autonome drones?** zie je hun actuele beslissingen. Twaalf strandbezoekers lopen om andere mensen heen en maken ruimte bij incidenten. Via **Civiele drones** kun je ook twaalf drones kiezen of een belastingproef met 1.000 toestellen draaien.
 
 De hoogtewaarschuwing kijkt tot 1,5 seconde vooruit. Ze projecteert de huidige snelheid en berekent de golf- en terreinhoogte onder het voorspelde pad. De waarschuwing toont de geschatte tijd tot de dalingsgrens. Bij het bereiken van de grens houdt de simulator de drone op veilige hoogte.
 
-Volg vanaf het strand de vijf ringen het bos in. Vlieg door het midden van de gele ring. Als je ongeveer op koers zit, helpt de drone met de richting en hoogte. Voor een boom remt hij en klimt hij. De teller gaat pas omhoog als de drone echt door de ring vliegt. Elke speler heeft een eigen parcoursstand.
+De kaart loopt visueel door achter het vlieggebied. De zendboei bepaalt de onzichtbare vlieggrens. Je ziet het resterende bereik in de HUD, en de besturing remt bij de grens. Spelers houden onderling afstand. Civiele drones kiezen zelf een uitwijkrichting bij naderend verkeer.
+
+Volg vanaf het strand de vijf ringen tussen de bomen, onder de kruinen en door de grot. Vlieg door het midden van de gele ring. Als je ongeveer op koers zit, helpt de drone met richting en hoogte. Voor een stam, wand of plafond remt de vlieghulp. Na vijf geldige passages verschijnen nieuwe ringen op andere plekken. Iedere piloot heeft een eigen parcoursstand.
+
+Met **Start fleszoektocht** stuur je tijdens de vlucht een verkenner langs de kust. Zoek ondertussen zelf naar de groene fles. Zodra de verkenner de fles spot, meldt hij een sector. Richt je drone van dichtbij op de fles en druk op **F**. In multiplayer delen de spelers dezelfde zoekopdracht. Na een geslaagde foto kun je opnieuw zoeken op een andere plek.
 
 ## Lokaal met Go
 

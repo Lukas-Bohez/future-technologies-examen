@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -190,5 +191,71 @@ func TestBosringEnVlieghulp(t *testing.T) {
 	p.advance(.05, 0, seaCoast.People)
 	if p.Ring != 1 || !p.Assisted {
 		t.Fatalf("ringpassage of assistentie ontbreekt: %+v", p.seaPlayer)
+	}
+}
+
+func TestGedeeldeGrotEnZendergrens(t *testing.T) {
+	p := seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Mode: "vlucht", X: 0, Y: 6.7, Z: 60.5}, Ring: 2, Course: 1, Pattern: 1}}
+	p.input.Z = 1
+	for i := 0; i < 150; i++ {
+		p.advance(.02, float64(i)*.02, seaCoast.People)
+		if seaCoast.blocked(p.X, p.Y, p.Z) || p.Y >= 9 {
+			t.Fatalf("grot onbruikbaar: %+v", p.seaPose)
+		}
+	}
+	if p.Z <= 71 || p.Ring < 4 {
+		t.Fatalf("grot niet doorgevlogen: %+v", p.seaPlayer)
+	}
+	x, z, limited := seaCoast.limitFlight(80, 90)
+	if !limited || math.Hypot(x-seaCoast.Radio.X, z-seaCoast.Radio.Z) > seaCoast.Radio.Range+1e-8 {
+		t.Fatal("zendergrens ontbreekt")
+	}
+}
+
+func TestGedeeldeZeeRemtVoorEenAnderePiloot(t *testing.T) {
+	now := time.Now()
+	room := newSea(now)
+	if !room.takeoff("piloot01", now) || !room.takeoff("piloot02", now) {
+		t.Fatal("opstijgen geweigerd")
+	}
+	a, b := room.pilots["piloot01"], room.pilots["piloot02"]
+	a.Y, b.Y, b.Z = 10, 10, 1.8
+	a.input.Z = 1
+	for i := 1; i < 13; i++ {
+		room.advance(now.Add(time.Duration(i) * 50 * time.Millisecond))
+	}
+	if !a.TrafficLimit || b.Z-a.Z < 1.7 {
+		t.Fatalf("afstandsbewaking ontbreekt: %v tegenover %v", a.seaPose, b.seaPose)
+	}
+}
+
+func TestZoektochtMetVerkenner(t *testing.T) {
+	now := time.Now()
+	room := newSea(now)
+	pilot := seaCommand{Action: "start", Client: "piloot01"}
+	if !room.apply(pilot, now) {
+		t.Fatal("start geweigerd")
+	}
+	pilot.Action = "search"
+	if !room.apply(pilot, now) || room.apply(pilot, now) {
+		t.Fatal("zoektocht kan niet starten of wordt dubbel gestart")
+	}
+	chosen := room.search.Site
+	room.search.advance(15)
+	if f := room.frame("meekijker", now); f.Search == nil || f.Search.Hint != chosen {
+		t.Fatalf("sectormelding ontbreekt: %+v", f.Search)
+	}
+	pilot.Action = "bottle"
+	if room.apply(pilot, now) {
+		t.Fatal("foto te ver van de fles telt mee")
+	}
+	p := room.pilots[pilot.Client]
+	p.X, p.Y, p.Z = room.search.X, room.search.Y+4, room.search.Z-6
+	if !room.apply(pilot, now) || !room.search.Found {
+		t.Fatal("geldige foto telt niet mee")
+	}
+	pilot.Action = "search"
+	if !room.apply(pilot, now) || room.search.Site == chosen {
+		t.Fatal("nieuwe zoektocht heeft geen nieuwe locatie")
 	}
 }

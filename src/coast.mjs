@@ -13,13 +13,35 @@ const LAND_TILE = 2;
 const LAND = { minX: -38, maxX: 38, minZ: SHORE_Z, maxZ: 76 };
 export const COAST_BOUNDS = { minX: LAND.minX, maxX: LAND.maxX, minZ: -36, maxZ: LAND.maxZ };
 export const COAST_CEILING = 26;
+export const RADIO = Object.freeze({x:0,z:20,range:59});
+
+export function limitFlight(x,z){
+  const bx=Math.max(COAST_BOUNDS.minX,Math.min(COAST_BOUNDS.maxX,x));
+  const bz=Math.max(COAST_BOUNDS.minZ,Math.min(COAST_BOUNDS.maxZ,z));
+  const distance=Math.hypot(bx-RADIO.x,bz-RADIO.z);
+  const scale=Math.min(1,RADIO.range/Math.max(distance,.001));
+  return {x:RADIO.x+(bx-RADIO.x)*scale,z:RADIO.z+(bz-RADIO.z)*scale,limited:bx!==x||bz!==z||scale<1};
+}
 export const LIGHTHOUSE = { x: -30, z: 42, height: 15 };
 /** Open plek in het bos waar een wandelaar verdwaald is. */
 export const CLEARING = { x: 14, z: 64, radius: 5 };
 export const FOREST_RINGS = Object.freeze([
-  {x:0,y:8,z:49,radius:2.55}, {x:0,y:10,z:55,radius:2.55},
-  {x:2,y:12,z:61,radius:2.55}, {x:0,y:13,z:67,radius:2.55},
-  {x:0,y:13,z:73,radius:2.55},
+  {x:0,y:6.7,z:50,radius:2.1}, {x:1,y:6.8,z:57,radius:2.1},
+  {x:0,y:6.7,z:63,radius:1.75}, {x:0,y:6.8,z:68,radius:1.75},
+  {x:-1,y:7.3,z:74,radius:2.1},
+]);
+
+export function forestCourse(round=1){
+  if(round===1)return FOREST_RINGS;
+  return FOREST_RINGS.map((gate,i)=>({ ...gate,
+    x:gate.x+(((round+2*i)%5)-2)*(i===2||i===3?.26:.75),
+    z:gate.z+(((Math.floor(round/5)+2*i)%3)-1)*.65,
+  }));
+}
+export const SEARCH_SITES = Object.freeze([
+  {x:-19,z:43,sector:'Weststrand'}, {x:-12,z:47,sector:'Westelijke duinen'},
+  {x:-5,z:41,sector:'Strandpad'}, {x:4,z:46,sector:'Middenduin'},
+  {x:12,z:43,sector:'Ooststrand'}, {x:22,z:47,sector:'Oostelijke duinen'},
 ]);
 
 /** Camera onder de drone: kijkt schuin naar beneden. Grenzen voor een bruikbare reddingsfoto. */
@@ -67,17 +89,50 @@ for (let z = SHORE_Z + 18; z <= LAND.maxZ - 2; z += 6) {
     if (Math.hypot(tx - LIGHTHOUSE.x, tz - LIGHTHOUSE.z) < 9) continue;
     if (Math.hypot(tx - CLEARING.x, tz - CLEARING.z) < CLEARING.radius) continue;
     if (hash(tx, tz) < 0.18) continue; // open plekken
-    TREES.push({ x: tx, z: tz, trunk: 2 + Math.round(hash(tz, tx) * 2), crown: 3 });
+    TREES.push({ x: tx, z: tz, trunk: 4.5 + Math.round(hash(tz, tx) * 3), crown: 3.4 });
   }
 }
 export { TREES };
+
+const caveSolids=[
+  {x:-4.65,z:66,bottom:2.3,top:11.2,hx:1.65,hz:5.1},
+  {x:4.65,z:66,bottom:2.3,top:11.2,hx:1.65,hz:5.1},
+  {x:0,z:66,bottom:9.55,top:11.8,hx:4.85,hz:5.1},
+  {x:0,z:66,bottom:11.8,top:13.05,hx:3.35,hz:3.5},
+];
+
+export const FLIGHT_SOLIDS=[...caveSolids,...TREES.flatMap(tree=>{
+  const ground=coastHeight(tree.x,tree.z), crown=ground+tree.trunk;
+  return [
+    {x:tree.x,z:tree.z,bottom:ground,top:crown,hx:.46,hz:.46},
+    {x:tree.x,z:tree.z,bottom:crown,top:crown+2.35,hx:2.1,hz:2.1},
+    {x:tree.x,z:tree.z,bottom:crown+2.35,top:crown+tree.crown,hx:1.3,hz:1.3},
+  ];
+}),{x:LIGHTHOUSE.x,z:LIGHTHOUSE.z,bottom:coastHeight(LIGHTHOUSE.x,LIGHTHOUSE.z),
+  top:coastHeight(LIGHTHOUSE.x,LIGHTHOUSE.z)+LIGHTHOUSE.height+2.6,hx:2.2,hz:2.2}];
+
+export function flightBlocked(x,y,z){
+  if(z<SHORE_Z-3)return false;
+  return FLIGHT_SOLIDS.some(s=>Math.abs(x-s.x)<s.hx+.85&&Math.abs(z-s.z)<s.hz+.85&&y>s.bottom-.48&&y<s.top+.55);
+}
+
+export function flightGround(x,z,y,radius=1.24){
+  if(z+radius<SHORE_Z-1)return -Infinity;
+  let height=-Infinity;
+  for(const dx of [-radius,0,radius])for(const dz of [-radius,0,radius])height=Math.max(height,coastHeight(x+dx,z+dz));
+  for(const s of FLIGHT_SOLIDS){
+    if(s.top<=y+.15&&Math.abs(x-s.x)<=s.hx+radius&&Math.abs(z-s.z)<=s.hz+radius)height=Math.max(height,s.top);
+  }
+  return height;
+}
 
 /** Hoogste vast obstakel (grond, boom, vuurtoren) op (x, z). -Infinity boven open zee. */
 export function obstacleTop(x, z) {
   let top = coastHeight(x, z);
   for (const t of TREES) {
-    if (Math.abs(x - t.x) <= 1.6 && Math.abs(z - t.z) <= 1.6) top = Math.max(top, coastHeight(t.x, t.z) + t.trunk + t.crown);
+    if (Math.abs(x - t.x) <= 2.1 && Math.abs(z - t.z) <= 2.1) top = Math.max(top, coastHeight(t.x, t.z) + t.trunk + t.crown);
   }
+  for(const solid of caveSolids)if(Math.abs(x-solid.x)<=solid.hx&&Math.abs(z-solid.z)<=solid.hz)top=Math.max(top,solid.top);
   if (Math.abs(x - LIGHTHOUSE.x) <= 2.6 && Math.abs(z - LIGHTHOUSE.z) <= 2.6) {
     top = Math.max(top, coastHeight(LIGHTHOUSE.x, LIGHTHOUSE.z) + LIGHTHOUSE.height + 2);
   }
@@ -132,11 +187,9 @@ export function coastLayout() {
   for (let z = LAND.minZ; z <= LAND.maxZ; z += LAND_TILE) {
     for (let x = LAND.minX; x <= LAND.maxX; x += LAND_TILE) heights.push(coastHeight(x, z));
   }
-  const obstacles = TREES.map(t => ({ x: t.x, z: t.z, half: 1.6, top: coastHeight(t.x, t.z) + t.trunk + t.crown }));
-  obstacles.push({ x: LIGHTHOUSE.x, z: LIGHTHOUSE.z, half: 2.6, top: obstacleTop(LIGHTHOUSE.x, LIGHTHOUSE.z) });
   const people = PEOPLE.map(p => ({ ...p, swimmer: p.kind === 'zwemmer', top: personTop(p, 0, () => 0) }));
   return { bounds: COAST_BOUNDS, ceiling: COAST_CEILING, shore: SHORE_Z, tile: LAND_TILE,
-    heights, obstacles, people, rings: FOREST_RINGS, camera: CAMERA, safety: PERSON_SAFETY };
+    heights, solids: FLIGHT_SOLIDS, people, rings: FOREST_RINGS, searchSites: SEARCH_SITES, radio:RADIO, camera: CAMERA, safety: PERSON_SAFETY };
 }
 
 /**
@@ -199,11 +252,13 @@ export function coastVoxels() {
   }
   for (const t of TREES) {
     const g = coastHeight(t.x, t.z);
-    out.push({ x: t.x, y: g + t.trunk / 2, z: t.z, sx: 0.8, sy: t.trunk, sz: 0.8, color: [0.45, 0.3, 0.17] });
+    out.push({ x: t.x, y: g + t.trunk / 2, z: t.z, sx: .92, sy: t.trunk, sz: .92, color: [0.45, 0.3, 0.17] });
     const leaf = [0.16 + hash(t.x, 1) * 0.08, 0.45 + hash(1, t.z) * 0.12, 0.2];
-    out.push({ x: t.x, y: g + t.trunk + 1, z: t.z, sx: 3, sy: 2, sz: 3, color: leaf });
-    out.push({ x: t.x, y: g + t.trunk + 2.5, z: t.z, sx: 1.8, sy: 1, sz: 1.8, color: leaf.map((v) => v * 1.1) });
+    out.push({ x: t.x, y: g + t.trunk + 1.175, z: t.z, sx: 4.2, sy: 2.35, sz: 4.2, color: leaf });
+    out.push({ x: t.x, y: g + t.trunk + 2.875, z: t.z, sx: 2.6, sy: 1.05, sz: 2.6, color: leaf.map((v) => v * 1.1) });
   }
+  for(const [i,s] of caveSolids.entries())out.push({x:s.x,y:(s.top+s.bottom)/2,z:s.z,sx:2*s.hx,sy:s.top-s.bottom,sz:2*s.hz,
+    color:i===3?[.33,.46,.34]:[.42,.45,.43]});
   // Vuurtoren: rood-witte ringen op de rotsen, met een omloop bovenaan.
   const g = coastHeight(LIGHTHOUSE.x, LIGHTHOUSE.z);
   for (let k = 0; k < LIGHTHOUSE.height; k += 2) {
