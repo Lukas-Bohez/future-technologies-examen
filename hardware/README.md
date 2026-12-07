@@ -213,6 +213,28 @@ Start server en brug, vlieg in de zee-demo, en lok telkens één storing uit. Da
 | Beweeg de module terwijl ze opstart | zwak wit tot ze stil ligt; daarna de kalibratietoon |
 | Herstart de server terwijl de zee stilstaat | de brug merkt de herstart en heft de oude noodstop op |
 
+## Via Wi-Fi (Arduino-ESP32)
+
+Zonder USB-kabel naar de pc. Op de ESP32 draait dan de Arduino-firmware in [golfwacht-wifi/](golfwacht-wifi/) in plaats van de TinyGo-firmware. Die meet en schakelt enkel: elke 10 ms stuurt ze de ruwe metingen per UDP naar de brug. **De beslissingen neemt hetzelfde Go-pakket `golfwacht`, met alle tests, maar dan in de brug op de pc.** Zo gelden alle niveaus, klanken en failsafes ongewijzigd.
+
+1. **Arduino-ESP32 installeren**: Arduino IDE 2, dan bij *Boards Manager* "esp32 by Espressif Systems" (versie 3.x). Bord: *ESP32 Dev Module*.
+2. **Netwerk invullen**: kopieer `golfwacht-wifi/geheim.voorbeeld.h` naar `geheim.h` (staat in `.gitignore`). Enkel 2,4 GHz; eduroam werkt niet, een gsm-hotspot wel.
+3. **Flashen**: open `golfwacht-wifi/golfwacht-wifi.ino` en klik *Upload*. Seriële monitor op 115200 toont het IP en "brug gevonden".
+4. **Brug starten** op een pc in hetzelfde netwerk: `go run ./brug -wifi :4210` (Windows vraagt één keer om de firewall toe te laten: kies *Privé netwerk*).
+
+**Samen spelen**: elke module een eigen poort (`BRUG_POORT` in `geheim.h`) en een eigen brug, allemaal op dezelfde pc: `go run ./brug -wifi :4210 -slot 0`, `go run ./brug -wifi :4211 -slot 1` ... Geen laptop per speler meer nodig.
+
+Wat de led doet zonder brug: **blauw knipperen** = nog aan het verbinden. **Rood knipperen met een piep per seconde** = de brug antwoordt al 1 s niet meer. De echte beveiliging zit in de brug: krijgt die 2 s geen metingen, dan zet ze de zee stil met *"golfwacht-module antwoordt niet (vastgelopen of Wi-Fi weg?)"*.
+
+Protocol (UDP, één bericht per pakket):
+
+```
+module -> brug   G <ms sinds opstart> <14 bytes MPU6050 in hex, of -> <knop 0|1> <echo in µs, of ->
+brug -> module   UIT <rood> <groen> <blauw> <toon in Hz, 0 = stil>
+```
+
+De brug aanvaardt een module per poort; een tweede toestel telt pas als de eerste 2 s stil is. Kapotte, dubbele of te laat aangekomen pakketten veranderen niets ([brug/wifi_test.go](brug/wifi_test.go)). Het netwerk is niet versleuteld buiten het Wi-Fi-wachtwoord: gebruik je eigen hotspot, geen open netwerk.
+
 ## Serieel protocol (115200 baud, één regel per bericht)
 
 Van de brug naar de module: `MODUS dek|vlucht|stil|verbinding_weg`, `GAP <vrije hoogte>`, `KAM <voorspeld> <s tot de top> <vrij boven de hoogste golf>`, `BRON sim|sensor`, `TOON <hz> <ms>` (enkel op het dek), `RESET`, `PROFIEL mini2|mini3|mini4pro|telloedu`, `KALIBREER`, `PING`.
@@ -231,4 +253,5 @@ Daarnaast `READY`, `FAILSAFE <toestand> <reden>`, `KNOP noodstop`, `PROFIEL …`
 
 - [golfwacht/](golfwacht/): alle logica, zonder hardware, met tests.
 - [firmware/](firmware/): de TinyGo-laag die pinnen leest en zet.
-- [brug/](brug/): koppelt de server en de seriële poort.
+- [brug/](brug/): koppelt de server en de seriële poort, of een module via Wi-Fi (`-wifi`).
+- [golfwacht-wifi/](golfwacht-wifi/): Arduino-firmware voor de module via Wi-Fi.

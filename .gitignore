@@ -25,3 +25,7 @@ Thumbs.db
 __pycache__/
 tools/crazyflie/cache/
 cache/
+
+# Wi-Fi-wachtwoord van de golfwacht
+hardware/golfwacht-wifi/geheim.h
+hardware/*.exe

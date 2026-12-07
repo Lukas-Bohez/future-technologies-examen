@@ -105,6 +105,7 @@ func main() {
 	slot := flag.Int("slot", -1, "dek van de piloot die de module bewaakt (-1 = wie er vliegt)")
 	bron := flag.String("bron", "", "sim of sensor; leeg = de module kiest zelf (sensor als er een hangt)")
 	toontest := flag.Bool("toontest", false, "speel tonen van 1,5 tot 5 kHz: welke klinkt het luidst?")
+	wifi := flag.String("wifi", "", "UDP-adres voor een module via Wi-Fi, bv. :4210 (leeg = via USB)")
 	flag.Parse()
 	if *bron != "" && *bron != "sim" && *bron != "sensor" {
 		log.Fatalf("-bron moet sim of sensor zijn, niet %q", *bron)
@@ -115,17 +116,11 @@ func main() {
 		return
 	}
 
-	naam, err := kiesPoort(*poort)
+	p, err := openModule(*poort, *wifi)
 	if err != nil {
 		log.Fatal(err)
 	}
-	// DTR en RTS laag: anders houdt de auto-reset van het DevKit de ESP32 in reset.
-	p, err := serial.Open(naam, &serial.Mode{BaudRate: 115200, InitialStatusBits: &serial.ModemOutputBits{}})
-	if err != nil {
-		log.Fatalf("poort %s: %v", naam, err)
-	}
 	defer p.Close()
-	log.Printf("golfwacht op %s", naam)
 	if *toontest {
 		toonTest(p)
 		return
@@ -408,7 +403,7 @@ func moduleKwijt(weg bool, sindsStatus time.Duration, modus string) (string, boo
 	case weg:
 		return "golfwacht-module losgekoppeld (USB)", true
 	case sindsStatus >= ModuleStil:
-		return "golfwacht-module antwoordt niet (vastgelopen?)", true
+		return "golfwacht-module antwoordt niet (vastgelopen of Wi-Fi weg?)", true
 	}
 	return "", false
 }
@@ -447,6 +442,30 @@ func waaromTekst(failsafe, reden string) string {
 		u = reden
 	}
 	return "golfwacht-module, " + u + " (" + strings.ReplaceAll(failsafe, "_", " ") + ")"
+}
+
+// openModule opent de verbinding met de module: via Wi-Fi als wifi een adres
+// is, anders via de seriële poort.
+func openModule(poort, wifi string) (io.ReadWriteCloser, error) {
+	if wifi != "" {
+		m, err := luisterWifi(wifi)
+		if err != nil {
+			return nil, fmt.Errorf("wifi %s: %w", wifi, err)
+		}
+		log.Printf("golfwacht via Wi-Fi: wacht op metingen op UDP %s", wifi)
+		return m, nil
+	}
+	naam, err := kiesPoort(poort)
+	if err != nil {
+		return nil, err
+	}
+	// DTR en RTS laag: anders houdt de auto-reset van het DevKit de ESP32 in reset.
+	p, err := serial.Open(naam, &serial.Mode{BaudRate: 115200, InitialStatusBits: &serial.ModemOutputBits{}})
+	if err != nil {
+		return nil, fmt.Errorf("poort %s: %w", naam, err)
+	}
+	log.Printf("golfwacht op %s", naam)
+	return p, nil
 }
 
 func kiesPoort(naam string) (string, error) {
