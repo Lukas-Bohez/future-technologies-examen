@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -20,16 +22,20 @@ func listenForDrone(address, source string) (*droneStatus, error) {
 	if err != nil {
 		return nil, err
 	}
-	status := &droneStatus{latest: telemetry.Measurement{Status: "onbekend", Reason: "wacht op telemetrie"}}
 	log.Printf("Tello State op %s van %s", conn.LocalAddr(), peer)
+	return watchDrone(conn, peer, 2*time.Second), nil
+}
+
+func watchDrone(conn *net.UDPConn, peer netip.Addr, timeout time.Duration) *droneStatus {
+	status := &droneStatus{latest: telemetry.Measurement{Status: "onbekend", Reason: "wacht op telemetrie"}}
 	go func() {
 		defer conn.Close()
-		if err := telemetry.Monitor(conn, peer, 2*time.Second, status.store); err != nil {
+		if err := telemetry.Monitor(conn, peer, timeout, status.store); err != nil {
 			status.store(telemetry.Measurement{Status: "onbekend", Reason: "UDP-ontvanger gestopt"})
 			log.Printf("Tello State: %v", err)
 		}
 	}()
-	return status, nil
+	return status
 }
 
 func (s *droneStatus) store(m telemetry.Measurement) error {
