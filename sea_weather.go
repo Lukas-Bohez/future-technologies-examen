@@ -2,6 +2,8 @@ package main
 
 import "math"
 
+const seaMaxKam = 2.2
+
 type seaWeather struct {
 	Kind  string
 	Since float64
@@ -21,6 +23,17 @@ func (w seaWeather) strength(t float64) float64 {
 	default:
 		return 0
 	}
+}
+
+func (w seaWeather) maxCrest(t float64) float64 {
+	if !w.active(t) {
+		return seaMaxKam
+	}
+	strength := 1.0
+	if w.Kind == "regen" {
+		strength = .65
+	}
+	return math.Floor((2.25*(1+.55*strength)+.35*strength)*5+.5) / 5
 }
 
 func (w seaWeather) wave(x, z, t float64) float64 {

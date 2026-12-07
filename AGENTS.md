@@ -20,6 +20,7 @@ Getij simuleert een dronezwerm boven een voxelzee. Lukas werkt aan de Babylon-in
   - `internal/djiapp/` en `cmd/djiapp/` zijn een geteste referentie-app met een gesimuleerde Mini. [Protocol](docs/dji-bridge.md)
 - `src/sim/` is een TypeScript-zwermkern met 1.000 drones: fysica, weer, golven en failsafes, zonder browser-API's. De website gebruikt die kern nog niet; `npm test` test hem wel.
 - `tools/record-demo.mjs` neemt `docs/getij-demo.webm` opnieuw op met headless Chrome (geen ffmpeg nodig).
+- `hardware/`: aparte Go-module voor de golfwacht (ESP32 + MPU6050 + RGB-led + buzzer + knop, optioneel een ultrasone afstandssensor HC-SR04 voor de echte afstand tot het water). `golfwacht/` bevat de logica en is testbaar zonder hardware, `firmware/` is TinyGo, `brug/` koppelt `/api/sea` aan de seriële poort. Zie `hardware/README.md`.
 
 ## Commando's
 
@@ -27,6 +28,10 @@ Getij simuleert een dronezwerm boven een voxelzee. Lukas werkt aan de Babylon-in
 npm test
 go test -timeout 30s ./...
 go run .
+
+cd hardware        # aparte Go-module, valt niet onder go test ./... in de root
+go test ./...      # golfwacht-logica en brug, zonder hardware
+tinygo flash -target ./esp32-golfwacht.json ./firmware   # flasht via esptool
 ```
 
 ## Regels

@@ -2,9 +2,83 @@ package main
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
+
+// De hoogste golf volgt uit de sinussen: 1,6 + 0,65, afgerond op 0,2. Hij wordt
+// ook echt bereikt, anders waarschuwt de golfzone voor niets.
+func TestHoogsteGolf(t *testing.T) {
+	hoogste := -10.0
+	for x := -24.0; x <= 24; x += 2 {
+		for z := -24.0; z <= 24; z += 2 {
+			for tt := 0.0; tt < 120; tt += .05 {
+				hoogste = max(hoogste, (seaWeather{}).wave(x, z, tt))
+			}
+		}
+	}
+	if math.Abs(hoogste-seaMaxKam) > 1e-9 {
+		t.Fatalf("hoogste golf %v, constante %v", hoogste, seaMaxKam)
+	}
+}
+
+func TestVoorspellingZiertDeVolgendeTop(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	if !s.apply(seaCommand{Action: "start", Client: "piloot01"}, now) {
+		t.Fatal("opstijgen")
+	}
+	for i := 0; i < 200; i++ {
+		now = now.Add(50 * time.Millisecond)
+		s.apply(seaCommand{Action: "input", Client: "piloot01", Y: -1}, now)
+		s.advance(now)
+		f := s.frame("piloot01", now)
+		if f.Mode != "vlucht" {
+			t.Fatalf("modus %s", f.Mode)
+		}
+		if f.Voorspeld > f.Gap+1e-9 || f.TotKam < 0 || f.TotKam > seaVooruit {
+			t.Fatalf("voorspelling %+v", f.seaPose)
+		}
+		// Wat voorspeld werd, klopt met de golven zelf op dat moment.
+		if want := f.Y - seaFloor(f.X, f.Y, f.Z, f.T+f.TotKam, f.Pitch, f.Roll, s.people, s.weather); math.Abs(want-f.Voorspeld) > 1e-9 {
+			t.Fatalf("voorspeld %v, golven zeggen %v", f.Voorspeld, want)
+		}
+		if f.Kam > f.Voorspeld+1e-9 {
+			t.Fatalf("de hoogst mogelijke golf ligt nooit lager dan een voorspelde: %+v", f.seaPose)
+		}
+	}
+	// Meekijkers zien de voorspelling van elke piloot.
+	if f := s.frame("meekijker", now); len(f.Peers) != 1 || f.Peers[0].Voorspeld == 0 {
+		t.Fatalf("peers %+v", f.Peers)
+	}
+}
+
+// Een vergrendelde zee moet op elk scherm zeggen waarom.
+func TestNoodstopReden(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	stop := func(reden string) bool {
+		return s.apply(seaCommand{Action: "stop", Client: "golfwacht-module", Reden: reden}, now)
+	}
+	reden := func() string { return s.frame("meekijker", now).Reden }
+	if !stop("golfwacht-module: te schuin") || reden() != "golfwacht-module: te schuin" {
+		t.Fatalf("reden %q", reden())
+	}
+	if !stop("tweede scherm") || reden() != "golfwacht-module: te schuin" {
+		t.Fatal("een latere stop mag de eerste oorzaak niet overschrijven")
+	}
+	if !s.apply(seaCommand{Action: "reset", Client: "meekijker", N: 64, Revision: s.revision}, now) || reden() != "" {
+		t.Fatal("nieuwe oefening wist de reden")
+	}
+	if !stop("") || !strings.Contains(reden(), "scherm") {
+		t.Fatalf("browserstop zonder reden: %q", reden())
+	}
+	s.apply(seaCommand{Action: "reset", Client: "meekijker", N: 64, Revision: s.revision}, now)
+	if !stop("a\x00b\nc"+strings.Repeat("x", 200)) || reden() != "abc"+strings.Repeat("x", 77) {
+		t.Fatalf("niet opgekuist: %q", reden())
+	}
+}
 
 func TestGedeeldeZee(t *testing.T) {
 	now := time.Now()

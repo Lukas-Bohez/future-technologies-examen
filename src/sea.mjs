@@ -382,6 +382,8 @@ function launch(B) {
     state=f.Mode;t=f.T;fault=f.Fault;
     weather=f.Weather||{Kind:'',Since:0};
     search=f.Search;
+    // Bij een vergrendelde zee zegt de server waarom (bv. de golfwacht-module); say zet textContent, nooit HTML.
+    if(f.Mode==='stil'&&f.Reden)say('Noodstop: '+f.Reden+'. Start een nieuwe oefening om opnieuw te vliegen.');
     p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,intervening:f.Intervening,alertIn:f.AlertIn,
       ring:f.Ring,course:f.Course,pattern:f.Pattern,assisted:f.Assisted,radioLimit:f.RadioLimit,trafficLimit:f.TrafficLimit,
       pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vz:f.VZ};
