@@ -232,6 +232,8 @@ func main() {
 	addr := flag.String("listen", "127.0.0.1:4175", "HTTP-adres voor de klasdemo")
 	tello := flag.String("tello-listen", "", "optioneel lokaal UDP-adres voor Tello State")
 	source := flag.String("tello-source", "127.0.0.1", "IPv4-adres van de Tello State-zender")
+	telloCmd := flag.String("tello-cmd", "", "optioneel commando-adres van een Tello EDU, bv. 192.168.10.1:8889")
+	telloArm := flag.Bool("tello-arm", false, "laat opstijgen toe (enkel in een afgebakende proefzone)")
 	flag.Parse()
 	r := &room{sea: newSea(time.Now()), state: newFlight(64), clients: make(map[chan []byte]bool)}
 	if *tello != "" {
@@ -240,6 +242,13 @@ func main() {
 			log.Fatal(err)
 		}
 		r.droneStatus = status
+	}
+	var hw *hardwarePilot
+	if *telloCmd != "" {
+		var err error
+		if hw, err = startHardwarePilot(*telloCmd, *telloArm, r.droneStatus); err != nil {
+			log.Fatal(err)
+		}
 	}
 	go func() {
 		last := time.Now()
@@ -253,6 +262,6 @@ func main() {
 		}
 	}()
 	log.Printf("Boswacht op %s", *addr)
-	server := http.Server{Addr: *addr, Handler: r.handler(), ReadHeaderTimeout: 5 * time.Second}
+	server := http.Server{Addr: *addr, Handler: withHardware(r.handler(), hw), ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(server.ListenAndServe())
 }
