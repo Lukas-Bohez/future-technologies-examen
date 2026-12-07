@@ -4,7 +4,7 @@ Getij is een Babylon.js-vliegsimulator voor bezoekers van een roboticalabo. Best
 
 **[Speel de zee-demo](https://lukas-bohez.github.io/future-technologies-examen/ocean.html)** · [Pitch van drie minuten](docs/pitch.md)
 
-[DJI-compatibiliteit en Go-tafelproef](docs/hardware.md)
+[DJI-compatibiliteit en Go-tafelproef](docs/hardware.md) · [Testverslag](docs/testverslag.md) · [AI-verantwoording](docs/ai-verantwoording.md)
 
 ## Bediening
 
