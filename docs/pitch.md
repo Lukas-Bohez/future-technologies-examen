@@ -1,6 +1,6 @@
 # Getij · pitch met live demo
 
-[Bekijk de PowerPoint met sprekersnotities](../Getij-pitch-definitief.pptx).
+[Bekijk de PowerPoint met sprekersnotities](Getij-pitch-definitief.pptx).
 
 **Voorbereiding.** Open Getij op twee laptops via dezelfde Go-host en controleer dat beide schermen dezelfde missie tonen. De virtuele vluchten beginnen op hun eigen dek. Zet desgewenst vooraf de ESP32-brug klaar. Voor een solo-inloopdemo staat dezelfde kust op [GitHub Pages](https://lukas-bohez.github.io/future-technologies-examen/ocean.html).
 
