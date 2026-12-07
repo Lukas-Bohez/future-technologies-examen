@@ -16,7 +16,7 @@ Met Go 1.22 of hoger start je vanaf de projectmap met **go run .**. Open [Getij]
 
 Voor de gedeelde zee start je op één laptop **go run . -listen 0.0.0.0:4175**. Gebruik een vertrouwd klasnetwerk waarop de host bereikbaar is. Open op beide laptops hetzelfde adres, bijvoorbeeld **http://192.168.1.10:4175/ocean.html** met het LAN-IP van je host. Wie als eerste de vlucht start, bestuurt de oranje drone. Beide schermen tekenen de zwerm met dezelfde golfklok. Iedereen kan de noodstop bedienen. Na twee seconden zonder stuurbericht neemt de simulator over en landt de drone op het dek, ook als niemand meer meekijkt. Kies Nieuwe oefening om opnieuw te beginnen.
 
-Op GitHub Pages draait elke browser zelfstandig. In de gedeelde zee rekent de Go-server met dezelfde kust (`coast.go`), dus ook daar vlieg je tot in het bos. Wie gered is, telt voorlopig per scherm.
+Op GitHub Pages draait elke browser zelfstandig. De gedeelde zee begrenst de drone voorlopig nog tot boven het water; de kust volgt in `sea_room.go`.
 
 ## Testen
 

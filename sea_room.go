@@ -17,7 +17,6 @@ type seaState struct {
 	T, X, Y, Z, Gap  float64
 	Pitch, Roll, Yaw float64
 	Warning          bool
-	Near             string
 	Fault            string
 	Revision         uint64
 }
@@ -110,14 +109,13 @@ func (s *seaRoom) advance(now time.Time) {
 		s.vx += ((side*cos+forward*sin)*7 - s.vx) * weight
 		s.vz += ((forward*cos-side*sin)*7 - s.vz) * weight
 		s.vy += (s.input.Y*4 - s.vy) * weight
-		f.X = math.Max(coastBounds.minX, math.Min(coastBounds.maxX, f.X+s.vx*dt))
-		f.Z = math.Max(coastBounds.minZ, math.Min(coastBounds.maxZ, f.Z+s.vz*dt))
-		floor, near := worldFloor(f.X, f.Z, f.T, f.Pitch, f.Roll)
-		requested := math.Min(worldCeiling, f.Y+s.vy*dt)
-		f.Warning = requested-floor < 1.85
-		f.Near = near
-		f.Y = math.Max(requested, floor+1.2)
-		f.Gap = f.Y - floor
+		f.X = math.Max(-24, math.Min(24, f.X+s.vx*dt))
+		f.Z = math.Max(-24, math.Min(24, f.Z+s.vz*dt))
+		water := seaFloor(f.X, f.Z, f.T, f.Pitch, f.Roll)
+		requested := math.Min(18, f.Y+s.vy*dt)
+		f.Warning = requested-water < 1.85
+		f.Y = math.Max(requested, water+1.2)
+		f.Gap = f.Y - water
 	}
 }
 
