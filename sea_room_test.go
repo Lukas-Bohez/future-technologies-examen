@@ -14,14 +14,15 @@ func TestGedeeldeZee(t *testing.T) {
 	if !send("stop", "meekijker", 0) || send("start", "piloot01", 0) {
 		t.Fatal("noodstop voor vertrek")
 	}
-	if !send("reset", "meekijker", 0) || send("start", "piloot01", 0) || !send("start", "piloot01", 1) {
+	if send("start", "piloot01", 1) || !send("reset", "meekijker", 1) ||
+		send("start", "piloot01", 1) || !send("start", "piloot01", 2) {
 		t.Fatal("generatiecontrole")
 	}
-	if s.state.N != 1000 || send("input", "meekijker", 1) {
+	if s.state.N != 1000 || send("input", "meekijker", 2) {
 		t.Fatal("zwerm of pilootrol")
 	}
 	for i := 0; i < 800; i++ {
-		s.apply(seaCommand{Action: "input", Client: "piloot01", X: 1, Y: -1, Revision: 1}, now)
+		s.apply(seaCommand{Action: "input", Client: "piloot01", X: 1, Y: -1, Revision: 2}, now)
 		now = now.Add(50 * time.Millisecond)
 		s.advance(now)
 		if s.state.Gap < 1.2-1e-8 {
@@ -33,10 +34,10 @@ func TestGedeeldeZee(t *testing.T) {
 	}
 	now = now.Add(3 * time.Second)
 	s.advance(now)
-	if s.state.Mode != "terugkeer" || s.state.Fault != "verbinding" || send("input", "piloot01", 1) {
+	if s.state.Mode != "terugkeer" || s.state.Fault != "verbinding" || send("input", "piloot01", 2) {
 		t.Fatal("verloren verbinding")
 	}
-	if !send("stop", "meekijker", 1) || s.state.Mode != "stil" {
+	if !send("stop", "meekijker", 2) || s.state.Mode != "stil" {
 		t.Fatal("noodstop vanaf tweede scherm")
 	}
 }

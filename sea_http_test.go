@@ -44,8 +44,16 @@ func TestZeeTweeHTTPClients(t *testing.T) {
 		t.Fatal(f)
 	}
 	command(viewer, `{"client":"testkijker","action":"input","x":1,"revision":1}`, 409)
-	command(viewer, `{"client":"testkijker","action":"stop","revision":1}`, 200)
-	if read(pilot).Mode != "stil" {
-		t.Fatal("noodstop niet zichtbaar bij piloot")
+	// De toeschouwer loopt één revisie achter. Een reset die vóór de
+	// noodstop is verstuurd, mag de inmiddels actieve stop niet opheffen.
+	command(viewer, `{"client":"testkijker","action":"stop","revision":0}`, 200)
+	command(pilot, `{"client":"testpiloot","action":"reset","n":1000,"revision":1}`, 409)
+	command(viewer, `{"client":"testkijker","action":"stop","revision":0}`, 200)
+	if f := read(pilot); f.Mode != "stil" || f.Revision != 2 {
+		t.Fatal("noodstop blijft niet vergrendeld", f)
+	}
+	command(pilot, `{"client":"testpiloot","action":"reset","n":1000,"revision":2}`, 200)
+	if f := read(viewer); f.Mode != "dek" || f.Revision != 3 {
+		t.Fatal("nieuwe oefening na bevestigde stop ontbreekt", f)
 	}
 }

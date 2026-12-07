@@ -106,13 +106,23 @@ func (s *seaRoom) tick() {
 }
 func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 	f := &s.state
-	if c.Revision != f.Revision || len(c.Client) < 8 || len(c.Client) > 64 {
+	if len(c.Client) < 8 || len(c.Client) > 64 {
+		return false
+	}
+	// Een noodstop telt ook vanaf een scherm dat achterloopt. Verhoog de
+	// revisie zodat een eerder verstuurde reset de stop niet meteen opheft.
+	if c.Action == "stop" {
+		if f.Mode != "stil" {
+			f.Mode = "stil"
+			f.Revision++
+			s.input = seaCommand{}
+		}
+		return true
+	}
+	if c.Revision != f.Revision {
 		return false
 	}
 	switch c.Action {
-	case "stop":
-		f.Mode = "stil"
-		s.input = seaCommand{}
 	case "reset":
 		if c.N != 64 && c.N != 256 && c.N != 1000 {
 			return false
