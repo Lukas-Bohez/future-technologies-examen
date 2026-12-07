@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Getij · Hardwaretafel</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui,sans-serif; color: #17343a; background: #edf2eb; }
+    main { max-width: 46rem; margin: 3rem auto; padding: 0 1rem; }
+    h1 { font-size: clamp(2.4rem,8vw,4rem); line-height: 1.04; letter-spacing: -.06em; margin: .4rem 0 1.5rem; }
+    h2 { margin-top: 0; }
+    section { border: 1px solid #becac3; background: #fffef7; padding: 1.2rem; margin-top: 1rem; border-radius: .7rem; }
+    dl { display: grid; grid-template-columns: repeat(2,1fr); gap: .75rem; margin-bottom: 0; }
+    dt { color: #3c5558; }
+    dd { margin: 0; font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+    .actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+    button { font: inherit; font-weight: 650; color: inherit; background: #f3f5eb; border: 1px solid #aebcb1; border-radius: .4rem; padding: .55rem .85rem; }
+    button:enabled { cursor: pointer; }
+    button:disabled { opacity: .55; }
+    #kill { background: #a3382a; color: #fff; border-color: #a3382a; }
+    #feedback:empty { display: none; }
+  </style>
+</head>
+<body>
+<main>
+  <header><a href="./ocean.html">Naar de zee-demo</a><h1>Hardwaretafel</h1></header>
+  <section aria-labelledby="readings">
+    <h2 id="readings">Tello State</h2>
+    <p id="measurement" role="status">Metingen ophalen…</p>
+    <dl><div><dt>Batterij</dt><dd id="battery">—</dd></div><div><dt>Gemelde hoogte</dt><dd id="height">—</dd></div></dl>
+  </section>
+  <section aria-labelledby="controls">
+    <h2 id="controls">Tafelproef</h2>
+    <p>Laat het toestel op tafel staan met de motoren uit. De noodstop vraagt een onmiddellijke motorstop.</p>
+    <p id="pilot-status" role="status">Bediening controleren…</p>
+    <div class="actions">
+      <button id="connect" disabled>Verbind met Tello</button>
+      <button id="test-kill" disabled>Test noodstop op de grond</button>
+      <button id="kill" disabled>■ Noodstop</button>
+    </div>
+    <p id="feedback" role="status"></p>
+  </section>
+</main>
+<script type="module" src="./src/hardware.mjs"></script>
+</body>
+</html>
