@@ -13,6 +13,15 @@ De Go-server voor de openbare demo simuleert de vlucht. Voor een afzonderlijke t
 
 Voor de DJI Mini-route leest een Android-app de SDK-metingen uit en kan die als telemetrie aan Go doorgeven. Het UDP-formaat van Ryze wordt alleen door Dronebench gebruikt.
 
+## Proefopstelling rond €250
+
+| Route | Beschikbaarheid gecontroleerd op 7 december 2026 | Keuze voor de proef |
+|---|---|---|
+| Ryze Tello EDU | Een Belgische aanbieder vermeldt €159,99 en vraagt om leverdata op te vragen. De voorraad is dus onbevestigd. [Robyns](https://robyns.be/nl/product/518629/dji/ryze-tech-tello-edu-drone-quadrocopter-rtf-luchtfotografie) | Als Howest een Tello EDU kan uitlenen, sluit die direct aan op de bestaande Go-tafelproef. |
+| DJI Mini 3 met RC-N1 | Een Belgische aanbieder vermeldt €339,99 voor het pakket met zender. [Selexion](https://www.selexion.be/nl/pr/dji-mini-3-rc-n1-controller-1/product-sheet#page=1) | Voor een DJI Android-proef is dit een gedocumenteerde combinatie. Als referentie vermeldt DJI voor MSDK 5.18.0 dronefirmware 01.00.05.00 en RC-N1-firmware 04.16.05.00. [DJI MSDK-release notes](https://developer.dji.com/doc/mobile-sdk-tutorial/en/index.html) |
+
+Controleer bij een geleend of tweedehands toestel het exacte model, de meegeleverde zender, beide firmwareversies en de staat van de batterij. De SDK-tabel bevestigt de combinatie. De motorstop en de verbinding vragen een afzonderlijke tafelproef.
+
 ## Tafelproef
 
 1. Draai vanuit de examenmap `go run ./cmd/dronebench -sample cmd/dronebench/testdata/tello-state.txt`. Dit synthetische pakket geeft 74% batterij en 0 m hoogte. De hoogte komt uit Tello State en wordt omgerekend van centimeters naar meters.
