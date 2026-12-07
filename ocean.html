@@ -9,26 +9,43 @@
         <div><small>HOWEST / DRONE LAB</small>
             <h1>Getij<span>.</span></h1>
         </div>
-        <div class="toolbar-settings"><span id="multiplayer">Solovlucht</span><label>Toetsenbord <select
-                    id="keyboard-layout">
-                    <option value="azerty">AZERTY</option>
-                    <option value="qwerty">QWERTY</option>
-                </select></label><label>Module volgt <select id="golfwacht">
-                    <option value="-1">Automatisch</option>
-                    <option value="-2">Uit</option>
-                </select></label><label><input type="checkbox" id="laptop-piep" checked> Piep op laptop</label></div>
+        <div class="toolbar-settings">
+            <span id="multiplayer">Solovlucht</span>
+            <details class="settings">
+                <summary>Instellingen</summary>
+                <div class="settings-controls">
+                    <label>Toetsenbord <select id="keyboard-layout">
+                            <option value="azerty">AZERTY</option>
+                            <option value="qwerty">QWERTY</option>
+                        </select></label>
+                    <label>Module volgt <select id="golfwacht">
+                            <option value="-1">Automatisch</option>
+                            <option value="-2">Uit</option>
+                        </select></label>
+                    <label><input type="checkbox" id="laptop-piep" checked> Piep op laptop</label>
+                    <a href="./hardware.html" target="_blank" rel="noopener">Hardwaretafel ↗</a>
+                </div>
+            </details>
+        </div>
     </header>
-    <section class="ops toolbar" aria-label="Vlucht en reddingsmissie"><button id="fly" disabled>Start
-            vlucht</button><button id="photo" disabled>Cockpitfoto (F)</button><button id="relocate-radio"
-            disabled>Verzet zender hier</button><button id="portal" disabled>Maanpoort</button><button
-            id="camera-mode">Cockpitcamera (C)</button><button id="overview">Kaartoverzicht</button><button
-            id="fullscreen" title="Volledig scherm (V)">Volledig scherm (V)</button><button id="kill">■
-            Noodstop</button><button id="again">Nieuwe oefening</button></section>
+    <section class="ops toolbar" aria-label="Vlucht en reddingsmissie">
+        <button id="fly" disabled hidden>Start vlucht</button>
+        <button id="photo" title="Fotografeer het doel in je cockpitbeeld" disabled>Cockpitfoto (F)</button>
+        <button id="portal" title="Vlieg dichterbij om de poort te gebruiken · G" disabled>Maanpoort</button>
+        <button id="camera-mode" title="Wissel tussen cockpit en volgcamera">Cockpitcamera (C)</button>
+        <button id="overview">Kaartoverzicht</button>
+        <button id="relocate-radio" title="Verzet je zender naar de positie onder je drone" disabled>Verzet zender hier</button>
+        <button id="fullscreen" title="Volledig scherm (V)">Volledig scherm (V)</button>
+        <button id="kill" title="Spatie stopt of hervat de oefening">■ Noodstop</button>
+        <button id="again">Nieuwe oefening</button>
+    </section>
     <section class="ops exercise training" aria-label="Reddingstraining"><label>Oefenmissie <select id="training-type">
                 <option value="bos">Bosparcours</option>
                 <option value="grot">Maanredding</option>
-            </select></label><button id="training-start" disabled>Start oefenmissie</button><span id="training-status"
-            role="status">Start een vlucht om te oefenen.</span></section>
+            </select></label>
+        <span id="training-status" role="status">Vlucht wordt voorbereid.</span>
+        <button id="training-start" title="Begin opnieuw bij de eerste doorgang" hidden disabled>Herbegin parcours</button>
+    </section>
     <section class="view"><canvas id="sea" aria-label="Voxelzee met bestuurbare drone en autonome zwerm"
             tabindex="0"></canvas>
         <div id="sea-loading" role="status">De voxelzee wordt geladen…</div>
@@ -38,7 +55,7 @@
         <div class="caption">
             <div id="earth-objectives"><b id="mission-count" role="status">Reddingsmissie</b><br><span
                     id="rescued-total"></span><br><span id="course-count"></span></div>
-            <div id="moon-objective" hidden><b>Lavatunnel</b><br>Volg de blauwe bakens en daal af.</div>
+            <div id="moon-objective" hidden><b>Lavatunnel en maanarena</b><br><span id="arena-info"></span></div>
         </div>
         <div id="reticle" aria-hidden="true" hidden>+</div>
         <div id="pip" aria-hidden="true" hidden><span>Cockpit</span></div>

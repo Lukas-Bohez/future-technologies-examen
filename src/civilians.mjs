@@ -457,12 +457,17 @@ export function buildVisitors(B,scene,routes) {
   const shirts=[[.42,.51,.73,1],[.86,.4,.32,1],[.25,.62,.56,1],[.95,.85,.55,1],[.6,.45,.75,1],[.95,.95,.92,1]];
   const shorts=[[.2,.27,.42,1],[.55,.45,.32,1],[.3,.3,.33,1],[.2,.45,.6,1]];
   const skin=[[.93,.76,.62,1],[.78,.57,.42,1],[.55,.38,.27,1],[.96,.82,.7,1],[.68,.49,.35,1]];
+  const hairColors=[[.24,.15,.13,1],[.14,.11,.14,1],[.36,.24,.14,1],[.62,.45,.26,1]];
   const towelColors=[[.95,.4,.36,1],[.3,.62,.86,1],[.98,.82,.3,1],[.45,.78,.55,1],[.86,.5,.8,1],[.98,.6,.3,1]];
   // Oorsprong van elk lichaamsdeel ligt in zijn scharnier: heup, schouder of nek.
-  const torso=part('Strandbezoeker',[box('Romp',.42,.6,.26,0,.86,0)],shirts);
+  const torso=part('Strandbezoeker',[box('Romp',.42,.6,.26,0,.86,0),box('Schouders',.47,.15,.29,0,1.08,0)],shirts);
+  const shirtDetail=part('Kledingband',[box('Band',.37,.074,.025,0,.86,.143)],[[.87,.91,.92,1],[.61,.76,.77,1],[.93,.75,.49,1]]);
   const head=part('Hoofd bezoeker',[box('Hoofd',.3,.32,.3,0,.18,0)],skin);
-  const legs=[-1,1].map(()=>part('Been',[box('Been',.16,.56,.18,0,-.28,0)],shorts));
-  const arms=[-1,1].map(()=>part('Arm',[box('Arm',.1,.54,.12,0,-.27,0)],skin));
+  const hair=part('Haar bezoeker',[box('Bovenhaar',.315,.09,.31,0,.342,-.011),box('Achterhaar',.31,.17,.052,0,.255,-.142)],hairColors);
+  const eyes=part('Ogen bezoeker',[-1,1].map(side=>box('Oog',.044,.039,.025,side*.063,.212,.157)),[[.13,.14,.17,1]]);
+  const legs=[-1,1].map(()=>part('Been',[box('Been',.16,.49,.18,0,-.245,0)],shorts));
+  const shoes=[-1,1].map(()=>part('Schoen',[box('Schoen',.166,.119,.265,0,-.51,.049)],[[.15,.18,.22,1],[.81,.78,.7,1]]));
+  const arms=[-1,1].map(()=>part('Arm',[box('Arm',.1,.47,.12,0,-.235,0),box('Hand',.116,.13,.135,0,-.475,.006)],skin));
   const towel=part('Handdoek',[box('Handdoek',.86,.03,1.8,0,.015,-.2)],towelColors);
   const ball=B.MeshBuilder.CreateSphere('Ballon',{segments:5,diameterX:.5,diameterY:.6,diameterZ:.5},scene);
   const string=box('Ballonkoord',.02,.95,.02,0,-.3-.475,0);
@@ -489,9 +494,15 @@ export function buildVisitors(B,scene,routes) {
       B.Quaternion.FromEulerAnglesToRef(lying?-Math.PI/2:0,v.yaw||0,0,rot);
       B.Matrix.ComposeToRef(one,rot,pos.set(v.x,(v.y||0)+bob+(lying?.16:0),v.z),root);
       root.copyToArray(torso.matrix,m);
-      place(head,i,lying?0:-(v.lookUp||0),0,1.16,0);
-      place(legs[0],i,lying?0:swing,-.11,.56,0);
-      place(legs[1],i,lying?0:-swing,.11,.56,0);
+      root.copyToArray(shirtDetail.matrix,m);
+      const headPitch=lying?0:-(v.lookUp||0);
+      for(const feature of [head,hair,eyes])place(feature,i,headPitch,0,1.16,0);
+      for(let leg=0;leg<2;leg++){
+        const side=leg===0?-1:1;
+        const pitch=lying?0:-side*swing;
+        place(legs[leg],i,pitch,side*.11,.56,0);
+        place(shoes[leg],i,pitch,side*.11,.56,0);
+      }
       let right=lying?0:-swing*.8, left=lying?0:swing*.8;
       if(v.pose==='belt')right=-2.55;
       else if(v.pose==='wijst')right=-1.75+Math.sin(t*3+i)*.08;

@@ -15,7 +15,7 @@ Windows kan waarschuwen omdat het programma niet ondertekend is: kies **Meer inf
 
 ## Bediening
 
-Start de vlucht. Met **Z/S** kantel je de neus en vlieg je voor- of achteruit. Met **Q/D** vlieg je zijwaarts. **E/A** regelt de hoogte. **↑/↓** stuurt de pitch met kleinere uitslag en **←/→** draait de neus. Houd **Shift** ingedrukt voor een horizontale kruissnelheid van 18 spelmeter per seconde. Richtingen volgen de neus van de drone. Bij loslaten vlakt de drone af en remt geleidelijk. Op een touchscreen kun je de knoppen vasthouden. Bij weinig vrije hoogte knipperen het lampje en de melding. De hoogtebeveiliging rekent met 1,2 spelmeter vrije ruimte onder de romp.
+De virtuele vlucht start automatisch. Met **Z/S** kantel je de neus en vlieg je voor- of achteruit. Met **Q/D** vlieg je zijwaarts. **E/A** regelt de hoogte. **↑/↓** stuurt de pitch met kleinere uitslag en **←/→** draait de neus. Houd **Shift** ingedrukt voor een horizontale kruissnelheid van 18 spelmeter per seconde. Richtingen volgen de neus van de drone. Bij loslaten vlakt de drone af en remt geleidelijk. Op een touchscreen kun je de knoppen vasthouden. Bij weinig vrije hoogte knipperen het lampje en de melding. De hoogtebeveiliging rekent met 1,2 spelmeter vrije ruimte onder de romp.
 
 Kies **QWERTY** bij Toetsenbord voor **W/S** vooruit en achteruit, **A/D** zijwaarts en **E/Q** stijgen en dalen. Wissel met **C** tussen volgcamera en cockpitcamera, of zet met **P** het kleine cockpitvenster aan. Zoek de rode bakens, breng iemand binnen 18 spelmeter in het cockpitbeeld en druk op **F** zodra het vizier oplicht. Hetzelfde bereik geldt voor de fles. Ook vanuit de volgcamera neemt **F** een cockpitfoto. De foto blijft in je browser. In multiplayer delen spelers de reddingsteller en de nieuwe oproepen.
 
@@ -31,7 +31,9 @@ De kust loopt door naar nieuwe gebieden met terrein en obstakels. Elke speler he
 
 Vlieg vanaf het dek rechtdoor naar de blauwe ring aan de kust en druk op **G** zodra de **Maanpoort** actief is. Op de maan schakelt je drone van draaiende rotors over op stuwmotoren. Vlieg naar de blauwe bakens en daal af in de lavatunnel. Halverwege gaat rechts een zijgrot naar een verticale schacht. De kustpoort brengt je terug naar zee. Bij een batterijstoring landt de drone op de maan op zijn huidige locatie. De stuwmotoren en hoogtebeveiliging zijn spelmodellen.
 
-Kies tijdens een vlucht **Bosparcours** of **Maanredding** en start de oefenmissie. Vlieg in volgorde door de paarse ringen. Daarna wordt de wandelaar of astronaut zichtbaar. Richt het cockpitbeeld op de persoon, vlieg tot binnen 18 spelmeter en druk op **F** om de missie af te ronden. Elke speler heeft zijn eigen voortgang.
+Het **Bosparcours** start met je vlucht. Kies **Maanredding** om meteen naar dat parcours te wisselen. Vlieg in volgorde door de paarse ringen. Daarna wordt de wandelaar of astronaut zichtbaar. Richt het cockpitbeeld op de persoon, vlieg tot binnen 18 spelmeter en druk op **F** om de missie af te ronden. Elke speler heeft zijn eigen voortgang.
+
+Vlieg op de maan naar links om de **Maanarena** te bereiken. De Titanrobot en Maanreus wisselen zwaardaanvallen, trappen en staartzwaaien af. Een oranje ring toont waar de volgende aanval aankomt. De vlieghulp voorspelt waar de drone de komende 1,6 seconde kan botsen en laat hem uitwijken of klimmen. Bij een automatische maanlanding vliegt de drone eerst uit de arena. Deze proef toont de voorspelling in de virtuele omgeving.
 
 Vlieg van beide kanten door het midden van een gele hoepel. Na elke geldige passage verschijnt een nieuwe hoepel op een andere plek. In multiplayer delen de spelers de teller. De vlieghulp remt voor stammen, wanden en plafonds. In de grot kun je onder het dak door.
 

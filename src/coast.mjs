@@ -8,6 +8,7 @@
 // sea.mjs tekent de kust. sea-camera.mjs controleert wat de cockpit ziet.
 // sea-physics.mjs bewaakt de ruimte rond het toestel.
 import {DEFAULT_WORLD_SEED,isStarterFeature,proceduralCellHeight,proceduralFeaturesNear,proceduralSolids} from './procedural-world.mjs';
+import {PERSON_HEIGHT,SWIMMER_HEIGHT,voxelPerson} from './people-mesh.mjs';
 
 export const SHORE_Z = 38;
 const LAND_TILE = 2;
@@ -293,8 +294,7 @@ function setMatrix(buf, i, x, y, z, sx, sy, sz) {
 }
 
 /**
- * Bouwt de kust in Babylon. Eén mesh voor alle vaste voxels (één draw call), één voor de
- * mensen en één voor hun bakens. Geeft {update(t, rescued), people} terug.
+ * Bouwt de kust in Babylon. De personen delen per houding één mesh.
  */
 export function buildCoast(B, scene, { wave, people = PEOPLE }) {
   const mat = (name, hex, emissive) => {
@@ -322,17 +322,15 @@ export function buildCoast(B, scene, { wave, people = PEOPLE }) {
   lamp.material = mat('Lamp', '#fff1a8', '#ffd84a');
   lamp.position.set(LIGHTHOUSE.x, coastHeight(LIGHTHOUSE.x, LIGHTHOUSE.z) + LIGHTHOUSE.height + 1.3, LIGHTHOUSE.z);
 
-  // Mensen: lijf en hoofd samen als één mesh; kleur per persoon (rood = wacht, groen = gered).
-  const body = B.MeshBuilder.CreateBox('Lijf', { width: 0.6, height: 1.2, depth: 0.4 }, scene);
-  const head = B.MeshBuilder.CreateBox('Hoofd', { size: 0.45 }, scene);
-  body.position.y = -0.85; head.position.y = -0.22;
-  const person = B.Mesh.MergeMeshes([body, head], true);
-  person.material = mat('Mensen', '#ffffff');
-  person.isPickable = false;
-  person.alwaysSelectAsActiveMesh = true;
-  const pm = new Float32Array(people.length * 16), pc = new Float32Array(people.length * 4);
-  person.thinInstanceSetBuffer('matrix', pm, 16, false);
-  person.thinInstanceSetBuffer('color', pc, 4, false);
+  const figures=['signal','swim','buried'].map((pose,index)=>{
+    const names=['Gestrande wandelaar','Zwemmer in nood','Benen boven het zand'];
+    const mesh=voxelPerson(B,scene,names[index],pose);
+    const matrices=new Float32Array(people.length*16);
+    mesh.alwaysSelectAsActiveMesh=true;
+    mesh.thinInstanceSetBuffer('matrix',matrices,16,false);
+    return {mesh,matrices};
+  });
+  const one=new B.Vector3(1,1,1),orientation=new B.Quaternion(),position=new B.Vector3(),matrix=new B.Matrix();
 
   // Bakens: een dunne rode zuil boven wie nog wacht, zodat je ze van ver ziet.
   const beacon = B.MeshBuilder.CreateBox('Baken', { width: 0.25, height: 6, depth: 0.25 }, scene);
@@ -343,39 +341,27 @@ export function buildCoast(B, scene, { wave, people = PEOPLE }) {
   const bm = new Float32Array(people.length * 16);
   beacon.thinInstanceSetBuffer('matrix', bm, 16, false);
 
-  const boots=[];
-  for(const x of [-.23,.23]){
-    const leg=B.MeshBuilder.CreateBox('Been',{width:.24,height:.7,depth:.33},scene);
-    leg.position.set(x,.12,.1);
-    leg.rotation.x=.4;
-    boots.push(leg);
-  }
-  const buried=B.Mesh.MergeMeshes(boots,true);
-  buried.material=mat('Benen boven het zand','#394979');
-  buried.alwaysSelectAsActiveMesh=true;
-  const buriedMatrix=new Float32Array(people.length*16);
-  buried.thinInstanceSetBuffer('matrix',buriedMatrix,16,false);
-
   function update(t, rescued = new Set(), activePeople = people, roundAt = 0) {
+    for(const figure of figures)figure.matrices.fill(0);
     activePeople.forEach((p, i) => {
       const top = personTop(p, t, wave);
       const ok = rescued.has(p.id);
       const active=needsHelp(p,t,roundAt);
       const underSand=active&&!ok&&p.kind==='zand';
-      const body=underSand?0:1;
-      setMatrix(pm,i,p.x,top,p.z,body,body*(p.kind==='zwemmer'?.48:1),body);
-      const legs=underSand?1:0;
-      setMatrix(buriedMatrix,i,p.x,coastHeight(p.x,p.z)+.05,p.z,legs,legs,legs);
-      pc.set(ok ? [0.3, 0.78, 0.42, 1] : p.kind === 'zwemmer' ? [1, 0.55, 0.12, 1] : [0.92, 0.25, 0.2, 1], i * 4);
+      const swimmer=p.kind==='zwemmer';
+      const figure=figures[underSand?2:swimmer?1:0];
+      const base=underSand?coastHeight(p.x,p.z)+.035:top-(swimmer?SWIMMER_HEIGHT:p.kind==='zand'?.4:PERSON_HEIGHT);
+      const sway=swimmer?Math.sin(t*3+i)*.16:underSand?Math.sin(t*4+i)*.08:0;
+      B.Quaternion.FromEulerAnglesToRef(0,(i%3-1)*.65+Math.PI,sway,orientation);
+      B.Matrix.ComposeToRef(one,orientation,position.set(p.x,base,p.z),matrix);
+      matrix.copyToArray(figure.matrices,i*16);
       const s = active&&!ok?1:0;
       setMatrix(bm, i, p.x, top + 3.6 + 0.3 * Math.sin(t * 3 + i), p.z, s, s, s);
     });
-    person.thinInstanceBufferUpdated('matrix');
-    person.thinInstanceBufferUpdated('color');
+    for(const figure of figures)figure.mesh.thinInstanceBufferUpdated('matrix');
     beacon.thinInstanceBufferUpdated('matrix');
-    buried.thinInstanceBufferUpdated('matrix');
     lamp.rotation.y = t * 1.5;
   }
   update(0);
-  return { update, people, meshes: [land, lamp, person, beacon] };
+  return {update,people};
 }

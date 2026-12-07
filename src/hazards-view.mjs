@@ -4,9 +4,9 @@
 // zelf (en dus wat de server ontwijkt) blijft op zijn vaste baan.
 import {BALLOON,BIRD,FLOCKS,REGIONAL,balloonLaunch,balloonsAt,balloonsNear,beachSitesNear,birdAt,flockAt,siteBalloonLaunch,siteFlock} from './hazards.mjs';
 import {SHORE_Z,coastHeight} from './coast.mjs';
+import {voxelPerson} from './people-mesh.mjs';
 
 const PALETTE = [[.95,.3,.26,1],[.98,.78,.25,1],[.33,.62,.97,1],[.74,.42,.92,1]];
-const KID_COLORS = [[.95,.55,.3,1],[.3,.7,.6,1],[.85,.75,.35,1],[.5,.55,.9,1]];
 const WALK = 8, HOLD = 2, WATCH = 4;
 
 /** Waar het kind van ballon k staat op tijd t, of null als het niet op het strand is. */
@@ -73,17 +73,9 @@ export function buildHazards(B, scene) {
   const balloonMatrix = instanced(balloon, MAX_BALLOONS, balloonColors);
 
   // Kinderen: een kleinere versie van de strandgasten.
-  const body = B.MeshBuilder.CreateBox('Kind', {width: .32, height: .72, depth: .26}, scene);
-  body.position.y = .4;
-  const head = B.MeshBuilder.CreateBox('Hoofd kind', {size: .26}, scene);
-  head.position.y = .9;
-  const arm = B.MeshBuilder.CreateBox('Arm kind', {width: .08, height: .42, depth: .08}, scene);
-  arm.position.set(-.2, .92, 0);
-  const kid = B.Mesh.MergeMeshes([body, head, arm], true);
-  kid.material = mat('Kinderen');
+  const kid=voxelPerson(B,scene,'Kind met ballon','child',{shirt:[.3,.71,.61],pants:[.26,.36,.55]});
   const MAX_KIDS = 24;
-  const kidColors = new Float32Array(MAX_KIDS * 4);
-  const kidMatrix = instanced(kid, MAX_KIDS, kidColors);
+  const kidMatrix = instanced(kid, MAX_KIDS);
 
   // Meeuwen: romp met kop en twee vleugels die apart scharnieren.
   const gullBody = B.Mesh.MergeMeshes([
@@ -151,13 +143,15 @@ export function buildHazards(B, scene) {
     for (const k of balloonKids(t, kids, sites)) {
       if (c === MAX_KIDS) break;
       const bob = k.walking ? Math.abs(Math.sin(t * 7 + k.k)) * .05 : 0;
-      put(kidMatrix, c, k.x, k.y + bob, k.z, k.yaw, k.looking ? -.35 : 0, 0, 1);
-      kidColors.set(KID_COLORS[k.k % KID_COLORS.length], c * 4);
+      put(kidMatrix,c,k.x,k.y+bob,k.z,k.yaw,k.looking?-.065:0,0,.7);
       c++;
       if (k.holding && n < MAX_BALLOONS) {
         // De ballon hangt aan de hand van het kind tot het hem loslaat.
         const sway = Math.sin(t * 2.3 + k.k) * .08;
-        put(balloonMatrix, n, k.x - .45 + sway, k.y + 2.1, k.z - .3, 0, sway, 0);
+        const side=.32;
+        const dx=-side*Math.cos(k.yaw)+.035*Math.sin(k.yaw);
+        const dz=side*Math.sin(k.yaw)+.035*Math.cos(k.yaw);
+        put(balloonMatrix,n,k.x+dx+sway,k.y+1.1+BALLOON.string+.52,k.z+dz,0,sway,0);
         balloonColors.set(PALETTE[k.color], n * 4);
         n++;
       }
@@ -213,7 +207,6 @@ export function buildHazards(B, scene) {
       mesh.thinInstanceBufferUpdated('matrix');
     }
     balloon.thinInstanceBufferUpdated('color');
-    kid.thinInstanceBufferUpdated('color');
     return {balloons: free.length, kids: kids.map(k => k.task)};
   }
   return {update};

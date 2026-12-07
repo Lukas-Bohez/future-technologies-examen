@@ -1,6 +1,6 @@
 # Getij · pitch met live demo
 
-**Voorbereiding.** Open Getij op twee laptops via dezelfde Go-host en controleer dat beide schermen dezelfde missie tonen. Kies zes civiele drones en laat de oefening op het dek starten. Zet desgewenst vooraf de ESP32-brug klaar. Voor een solo-inloopdemo staat dezelfde kust op [GitHub Pages](https://lukas-bohez.github.io/future-technologies-examen/ocean.html).
+**Voorbereiding.** Open Getij op twee laptops via dezelfde Go-host en controleer dat beide schermen dezelfde missie tonen. De virtuele vluchten beginnen op hun eigen dek. Zet desgewenst vooraf de ESP32-brug klaar. Voor een solo-inloopdemo staat dezelfde kust op [GitHub Pages](https://lukas-bohez.github.io/future-technologies-examen/ocean.html).
 
 ## 0:00–0:30 · Voor wie en waarom
 
@@ -8,13 +8,13 @@
 
 ## 0:30–1:15 · Waarschuwing vóór ingrijpen
 
-**Doe:** Klik op **Start vlucht**, stuur kort van het dek weg en daal met **A** op AZERTY of **Q** op QWERTY. Wijs de waarschuwing en de vrije hoogte aan.
+**Doe:** Stuur kort van het dek weg en daal met **A** op AZERTY of **Q** op QWERTY. Wijs de waarschuwing en de vrije hoogte aan.
 
 **Zeg:** „De simulator rekent de snelheid van de drone en de golfhoogte tot anderhalve seconde vooruit. Eerst krijg ik een waarschuwing. Als ik blijf dalen, begrenst Getij mijn hoogte.”
 
 ## 1:15–2:00 · Eén missie, twee piloten
 
-**Doe:** Laat de tweede piloot opstijgen. Breng met **C** een rood baken in je cockpitbeeld en druk op **F** zodra het vizier oplicht. Toon de gedeelde teller. Lukt het kaderen niet meteen, laat dan op beide schermen dezelfde doelmarkering zien.
+**Doe:** Laat de tweede piloot naar dezelfde locatie vliegen. Breng met **C** een rood baken in je cockpitbeeld en druk op **F** zodra het vizier oplicht. Toon de gedeelde teller. Lukt het kaderen niet meteen, laat dan op beide schermen dezelfde doelmarkering zien.
 
 **Zeg:** „Ieder bestuurt een eigen drone. Een geldige cockpitfoto telt voor het hele team en daarna verschijnt een nieuwe oproep. Ondertussen verkennen civiele drones de kust en maken ze ruimte voor reddingsvluchten.”
 

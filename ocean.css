@@ -18,3 +18,8 @@ main:fullscreen #log:empty{display:none}
 main:fullscreen #photo-preview:not([hidden]){position:fixed;right:12px;bottom:12px;z-index:5;width:240px;margin:0;padding:6px;border-radius:6px;color:#f5fbef;background:#092e3fcc}
 main:fullscreen #photo-image{width:100%}
 .training{margin:0 0 12px}.training span{font-size:.9rem}
+.training button{font-size:.86rem;background:transparent}
+.settings{position:relative;font-size:.88rem}
+.settings summary{cursor:pointer;padding:7px 10px;border:1px solid #aebdb6;border-radius:6px;background:#fcfff7}
+.settings-controls{position:absolute;z-index:5;right:0;top:calc(100% + 6px);display:grid;gap:8px;min-width:230px;padding:12px;border:1px solid #aebdb6;border-radius:8px;background:#fcfff7;box-shadow:0 10px 24px #092e3f22}
+.settings-controls label{display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:nowrap}

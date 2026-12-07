@@ -35,8 +35,8 @@ func TestMaanpoortHoudtSpelersEnWeerPerWereld(t *testing.T) {
 func TestMaanKanOnderGrondVliegenEnLanden(t *testing.T) {
 	p := seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Realm: moonRealm, Mode: "vlucht", Y: -2.6, Z: 18}}}
 	p.input = seaCommand{Z: 1}
-	for range 45 {
-		p.advanceMoon(.05)
+	for step := range 45 {
+		p.advanceMoon(.05, float64(step)*.05)
 	}
 	if p.Z < 26 || p.Y >= -1.3 || p.Gap <= 0 {
 		t.Fatalf("drone vloog niet onder het oppervlak: %+v", p.seaPose)
@@ -46,12 +46,40 @@ func TestMaanKanOnderGrondVliegenEnLanden(t *testing.T) {
 	}
 	p.input = seaCommand{}
 	p.Mode = "terugkeer"
-	for range 120 {
+	for step := range 120 {
 		if p.active() {
-			p.advanceMoon(.05)
+			p.advanceMoon(.05, float64(step)*.05)
 		}
 	}
 	if p.Mode != "geland" || p.Y >= -1.3 {
 		t.Fatal("lage batterij landt niet op de grotbodem")
 	}
+}
+
+func TestMaanarenaVoorspeltBotsingEnBlijftVrijBijTerugkeer(t *testing.T) {
+	p := seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Realm: moonRealm, Mode: "vlucht", X: -31, Y: 4, Z: -7}}, vz: 8}
+	if arenaCollision(p.X, p.Y, p.Z, 1.8) {
+		t.Fatal("beginpositie staat al in de aanval")
+	}
+	p.dodgeArena(1.8)
+	if p.AlertIn != 1 || p.Ontwijkt != "arena" || p.vy <= 0 ||
+		arenaForecast(p.X, p.Y, p.Z, p.vx, p.vy, p.vz, 1.8) != 0 {
+		t.Fatal("de aangepaste vliegbaan moet vrij blijven vóór de aanval")
+	}
+	p.X, p.Y, p.Z, p.Mode = -31, 4, -1.5, "terugkeer"
+	p.vx, p.vy, p.vz = 0, 0, 0
+	for step := range 650 {
+		clock := float64(step) * .05
+		p.advanceMoon(.05, clock)
+		if arenaCollision(p.X, p.Y, p.Z, clock+.05) {
+			t.Fatalf("landingsroute raakt arena in stap %d", step)
+		}
+		if p.Mode == "geland" {
+			if p.Z > -15 {
+				t.Fatal("drone landde in de arena")
+			}
+			return
+		}
+	}
+	t.Fatal("noodlanding kon de arena niet verlaten")
 }

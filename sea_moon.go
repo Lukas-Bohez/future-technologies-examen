@@ -60,7 +60,7 @@ func (s *seaRoom) crossMoonGate(p *seaPilot) bool {
 	return true
 }
 
-func (p *seaPilot) advanceMoon(dt float64) {
+func (p *seaPilot) advanceMoon(dt, t float64) {
 	landing := p.Mode == "terugkeer"
 	turn := p.input.Yaw * 1.6 * dt
 	if p.input.Yaw != 0 {
@@ -81,17 +81,26 @@ func (p *seaPilot) advanceMoon(dt float64) {
 		speed = 16
 	}
 	p.vx += (speed*(side*cos+forward*sin) - p.vx) * weight
-	p.vz += (speed*(forward*cos-side*sin) - p.vz) * weight
-	minimum, climb := 1.0, p.input.Y*3.6
+	targetZ := speed * (forward*cos - side*sin)
+	minimum, climb, clearArena := 1.0, p.input.Y*3.6, false
 	if landing {
 		minimum, climb = .55, -1
+		if z, y, inArena := arenaLanding(p.X, p.Y, p.Z); inArena {
+			targetZ, climb, clearArena = z, y, true
+		}
 	}
+	p.vz += (targetZ - p.vz) * weight
 	p.vy += (climb - p.vy) * weight
 	p.Pitch += (forward*.15 - p.Pitch) * weight
 	p.Roll += (-side*.15 - p.Roll) * weight
+	if landing {
+		p.AlertIn, p.Ontwijkt = 0, ""
+	} else {
+		p.dodgeArena(t)
+	}
 	x, z := p.X+p.vx*dt, p.Z+p.vz*dt
 	p.RadioLimit = math.Hypot(x, z) > moonRange
-	if p.RadioLimit || moonBlocked(x, p.Y, z) {
+	if p.RadioLimit || moonBlocked(x, p.Y, z) || arenaCollision(x, p.Y+p.vy*dt, z, t+dt) {
 		x, z = p.X, p.Z
 		p.vx, p.vz = 0, 0
 	}
@@ -99,7 +108,7 @@ func (p *seaPilot) advanceMoon(dt float64) {
 	requested := p.Y + p.vy*dt
 	y := math.Max(floor+minimum, math.Min(32, requested))
 	p.Intervening = y > requested
-	if moonBlocked(x, y, z) {
+	if moonBlocked(x, y, z) || (y < p.Y && arenaCollision(x, y, z, t+dt)) {
 		y, p.vy, p.Intervening = p.Y, 0, true
 	}
 	if p.Intervening && p.vy < 0 {
@@ -107,7 +116,7 @@ func (p *seaPilot) advanceMoon(dt float64) {
 	}
 	p.X, p.Y, p.Z, p.Gap = x, y, z, y-floor
 	p.Warning = p.Gap < 1.6
-	if landing && y == floor+minimum {
+	if landing && !clearArena && y == floor+minimum {
 		p.Mode = "geland"
 	}
 }

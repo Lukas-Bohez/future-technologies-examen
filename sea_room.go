@@ -275,7 +275,7 @@ func (p *seaPilot) assistForest(weight float64, seed ...uint32) {
 func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather, seed ...uint32) {
 	if p.Realm == moonRealm {
 		if p.active() {
-			p.advanceMoon(dt)
+			p.advanceMoon(dt, t)
 		}
 		return
 	}
@@ -661,7 +661,13 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		clear(s.found)
 		return true
 	case "start":
-		return !s.stopped && s.takeoff(c.Client, now)
+		if s.stopped || !s.takeoff(c.Client, now) {
+			return false
+		}
+		if _, ok := trainingRoutes[c.Training]; ok {
+			s.pilots[c.Client].Training = seaTraining{Kind: c.Training}
+		}
+		return true
 	}
 	pilot := s.pilots[c.Client]
 	if s.stopped || pilot == nil || pilot.Mode != "vlucht" {

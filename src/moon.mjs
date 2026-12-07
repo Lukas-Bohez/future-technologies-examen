@@ -1,3 +1,5 @@
+import {arenaCollision,arenaLanding,dodgeArena} from './moon-arena.mjs';
+
 export const MOON_OFFSET=2048;
 export const EARTH_GATE={x:0,y:5,z:32};
 export const MOON_GATE={x:0,y:3.6,z:-25};
@@ -45,7 +47,7 @@ export function moonBlocked(x,y,z){
   return inTube(x,z)&&hasRoof(x,z)&&y<.55&&y>TUBE.roofBottom-.5;
 }
 
-export function advanceMoon(p,input,dt,landing=false){
+export function advanceMoon(p,input,dt,landing=false,time=0){
   if(dt<=0)return false;
   let turn=(input.yaw||0)*1.6*dt;
   if(input.yaw)p.turnRemaining=0;
@@ -57,20 +59,25 @@ export function advanceMoon(p,input,dt,landing=false){
   const weight=1-Math.exp(-2.2*dt);
   const speed=input.boost?16:7;
   const sin=Math.sin(p.yaw),cos=Math.cos(p.yaw);
+  const clearArena=landing?arenaLanding(p.x,p.y,p.z):null;
   p.vx+=(speed*(side*cos+forward*sin)-p.vx)*weight;
-  p.vz+=(speed*(forward*cos-side*sin)-p.vz)*weight;
-  p.vy+=((landing?-1:input.y*3.6)-p.vy)*weight;
+  p.vz+=((clearArena?.z??speed*(forward*cos-side*sin))-p.vz)*weight;
+  p.vy+=((clearArena?.y??(landing?-1:input.y*3.6))-p.vy)*weight;
   p.pitch+=(forward*.15-p.pitch)*weight;
   p.roll+=(-side*.15-p.roll)*weight;
+  p.alertIn=landing?0:dodgeArena(p,time);
+  p.dodging=p.alertIn?'arena':'';
   let x=p.x+p.vx*dt,z=p.z+p.vz*dt;
   p.radioLimit=Math.hypot(x,z)>MOON_RANGE;
-  if(p.radioLimit||moonBlocked(x,p.y,z)){x=p.x;z=p.z;p.vx=p.vz=0;}
+  if(p.radioLimit||moonBlocked(x,p.y,z)||arenaCollision(x,p.y+p.vy*dt,z,time+dt)){
+    x=p.x;z=p.z;p.vx=p.vz=0;
+  }
   const floor=moonFloor(x,p.y,z);
   const minimum=landing?.55:1;
   let y=Math.max(floor+minimum,Math.min(ceiling,p.y+p.vy*dt));
   p.intervening=y>p.y+p.vy*dt;
-  if(moonBlocked(x,y,z)){y=p.y;p.vy=0;p.intervening=true;}
+  if(moonBlocked(x,y,z)||(y<p.y&&arenaCollision(x,y,z,time+dt))){y=p.y;p.vy=0;p.intervening=true;}
   if(p.intervening&&p.vy<0)p.vy=0;
   Object.assign(p,{x,y,z,gap:y-floor,warning:y-floor<1.6});
-  return landing&&y===floor+minimum;
+  return landing&&!clearArena&&y===floor+minimum;
 }

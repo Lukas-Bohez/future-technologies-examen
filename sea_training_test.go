@@ -3,7 +3,21 @@ package main
 import (
 	"math"
 	"testing"
+	"time"
 )
+
+func TestVirtueleVluchtStartMetGekozenMissie(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	command := seaCommand{Action: "start", Client: "piloot01", Training: "bos", Revision: s.revision}
+	if !s.apply(command, now) || s.frame(command.Client, now).Training.Kind != "bos" {
+		t.Fatal("het standaardparcours moet tegelijk met de vlucht starten")
+	}
+	s.apply(seaCommand{Action: "stop", Client: command.Client}, now)
+	if s.apply(seaCommand{Action: "start", Client: "piloot02", Training: "grot", Revision: s.revision}, now) {
+		t.Fatal("automatische training mag niet starten tijdens een noodstop")
+	}
+}
 
 func TestReddingstrainingVereistAlleDoorgangenEnZichtbarePersoon(t *testing.T) {
 	tests := []struct {
