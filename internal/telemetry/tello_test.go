@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 )
@@ -31,6 +32,10 @@ func TestUDPVerliesVerbergtOudeMeting(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sender.Close()
+	oversized := "bat:99;h:0;" + strings.Repeat("x", 2000)
+	if _, err := sender.Write([]byte(oversized)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := sender.Write([]byte("bat:65;h:12;")); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +51,8 @@ func TestUDPVerliesVerbergtOudeMeting(t *testing.T) {
 		}
 		return nil
 	})
-	if !errors.Is(err, done) || results[0].Status != "ontvangen" || results[1].Status != "onbekend" ||
+	if !errors.Is(err, done) || len(results) != 2 || results[0].Status != "ontvangen" ||
+		results[0].Battery == nil || *results[0].Battery != 65 || results[1].Status != "onbekend" ||
 		results[1].Battery != nil || results[1].Height != nil {
 		t.Fatalf("%+v %v", results, err)
 	}

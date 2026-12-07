@@ -33,6 +33,8 @@ Start de Go-server met `go run . -tello-listen <wifi-ip-laptop>:8890 -tello-sour
 
 De route levert de laatst ontvangen waarden als JSON met `Cache-Control: no-store`. De hoogtemeting is de door de Tello gemelde hoogte. Getij berekent zijn virtuele afstand boven water apart.
 
+De twee seconden worden gemeten vanaf ontvangst door Go. Tello State vermeldt geen afzonderlijke zendtijd of volgnummer per pakket. Gebruik deze proef om de ontvangstroute te beoordelen. De vergelijking met de zender en een test op het fysieke toestel zijn aparte metingen.
+
 ## Repetitie zonder toestel
 
 1. Start `go run . -tello-listen 127.0.0.1:8890`.

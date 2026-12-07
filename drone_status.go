@@ -13,8 +13,10 @@ import (
 )
 
 type droneStatus struct {
-	mu     sync.RWMutex
-	latest telemetry.Measurement
+	mu         sync.RWMutex
+	latest     telemetry.Measurement
+	receivedAt time.Time
+	timeout    time.Duration
 }
 
 func listenForDrone(address, source string) (*droneStatus, error) {
@@ -27,7 +29,10 @@ func listenForDrone(address, source string) (*droneStatus, error) {
 }
 
 func watchDrone(conn *net.UDPConn, peer netip.Addr, timeout time.Duration) *droneStatus {
-	status := &droneStatus{latest: telemetry.Measurement{Status: "onbekend", Reason: "wacht op telemetrie"}}
+	status := &droneStatus{
+		latest:  telemetry.Measurement{Status: "onbekend", Reason: "wacht op telemetrie"},
+		timeout: timeout,
+	}
 	go func() {
 		defer conn.Close()
 		if err := telemetry.Monitor(conn, peer, timeout, status.store); err != nil {
@@ -42,15 +47,26 @@ func (s *droneStatus) store(m telemetry.Measurement) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.latest = m
+	if m.Status == "ontvangen" {
+		s.receivedAt = time.Now()
+	}
 	return nil
+}
+
+func (s *droneStatus) snapshot(now time.Time) telemetry.Measurement {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	// Ook een vertraagde UDP-ontvanger mag geen verlopen velden publiceren.
+	if s.latest.Status == "ontvangen" && now.Sub(s.receivedAt) >= s.timeout {
+		return telemetry.Measurement{Status: "onbekend", Reason: "geen recente telemetrie"}
+	}
+	return s.latest
 }
 
 func (s *droneStatus) serve(w http.ResponseWriter, _ *http.Request) {
 	status := telemetry.Measurement{Status: "uitgeschakeld"}
 	if s != nil {
-		s.mu.RLock()
-		status = s.latest
-		s.mu.RUnlock()
+		status = s.snapshot(time.Now())
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")

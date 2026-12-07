@@ -29,13 +29,18 @@ func TestHardwareStatusRoute(t *testing.T) {
 	if got := read(r); got["status"] != "uitgeschakeld" {
 		t.Fatal(got)
 	}
-	r.droneStatus = &droneStatus{}
+	r.droneStatus = &droneStatus{timeout: 2 * time.Second}
 	m, err := telemetry.ParseState("h:0;bat:74;")
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.droneStatus.store(m)
 	if got := read(r); got["status"] != "ontvangen" || got["battery_percent"] != float64(74) || got["height_m"] != float64(0) {
+		t.Fatal(got)
+	}
+	// De route wist oude waarden ook als de UDP-ontvanger nog geen timeout meldde.
+	r.droneStatus.receivedAt = time.Now().Add(-3 * time.Second)
+	if got := read(r); got["status"] != "onbekend" || got["battery_percent"] != nil || got["height_m"] != nil {
 		t.Fatal(got)
 	}
 	r.droneStatus.store(telemetry.Measurement{Status: "onbekend", Reason: "geen recente telemetrie"})

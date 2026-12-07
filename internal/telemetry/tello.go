@@ -45,7 +45,10 @@ func ParseState(packet string) (Measurement, error) {
 }
 
 func Monitor(conn *net.UDPConn, source netip.Addr, timeout time.Duration, publish func(Measurement) error) error {
-	var packet [1500]byte
+	// Lees een volledig IPv4-datagram. Een te kleine buffer kan op Windows
+	// een leesfout geven voordat we het pakket op lengte kunnen afkeuren.
+	var packet [65536]byte
+	const maxStateBytes = 1500
 	deadline := time.Now().Add(timeout)
 	reported := false
 	for {
@@ -66,7 +69,7 @@ func Monitor(conn *net.UDPConn, source netip.Addr, timeout time.Duration, publis
 			deadline = time.Now().Add(timeout)
 			continue
 		}
-		if peer.Addr().Unmap() != source || n == len(packet) {
+		if peer.Addr().Unmap() != source || n >= maxStateBytes {
 			continue
 		}
 		value, err := ParseState(string(packet[:n]))
