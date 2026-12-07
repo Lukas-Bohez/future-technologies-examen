@@ -101,7 +101,7 @@ func main() {
 			if err := i2c.Tx(golfwacht.MPUAdres, register, ruw); err == nil {
 				fouten = 0
 				t := time.Now()
-				w.IMU(nu, golfwacht.DecodeerMPU6050(ruw), t.Sub(vorige).Seconds())
+				w.IMURuw(nu, ruw, t.Sub(vorige).Seconds()) // herkent ook een bevroren sensor
 				vorige = t
 			} else if fouten++; fouten >= 5 {
 				imuOK = false

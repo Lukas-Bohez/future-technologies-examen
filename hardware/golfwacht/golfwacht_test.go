@@ -395,3 +395,96 @@ func bevat(regels []string, s string) bool {
 	}
 	return false
 }
+
+// Een kort contact (stoot, storing) dat bij twee metingen na elkaar hetzelfde
+// is, maar korter dan 30 ms duurt, is geen druk op de knop. De firmware leest
+// de knop elke 10 ms.
+func TestKortContactIsGeenNoodstop(t *testing.T) {
+	w, nu := klaar(t)
+	for i, neer := range []bool{true, true, true, false, false, false, false} { // 20 ms contact
+		w.Knop(nu+time.Duration(i)*10*ms, neer)
+	}
+	if w.Failsafe() != Geen {
+		t.Fatalf("contact van 20 ms gaf %v", w.Failsafe())
+	}
+	// Een echte druk van 80 ms telt wel.
+	nu += time.Second
+	for i := 0; i <= 8; i++ {
+		w.Knop(nu+time.Duration(i)*10*ms, i < 8)
+	}
+	if w.Failsafe() != Landen {
+		t.Fatalf("echte druk gaf %v", w.Failsafe())
+	}
+}
+
+// Elke failsafe moet je zien en horen, en ze klinken allemaal anders.
+func TestElkeFailsafeEigenSignaal(t *testing.T) {
+	type signaal struct {
+		tonen  map[uint32]bool
+		kleur  map[[3]uint8]bool
+		klinkt time.Duration
+	}
+	meet := func(f Failsafe) signaal {
+		w, nu := klaar(t)
+		w.verhoog(f, "proef")
+		nu += 2 * time.Second // de failsafe-klank is voorbij
+		s := signaal{map[uint32]bool{}, map[[3]uint8]bool{}, 0}
+		for i := 0; i < 200; i++ { // 2 s, de brug blijft praten
+			nu += 10 * ms
+			w.Regel(nu, "GAP 3")
+			u := w.Stap(nu)
+			if u.ToonHz != 0 {
+				s.tonen[u.ToonHz] = true
+				s.klinkt += 10 * ms
+			}
+			s.kleur[[3]uint8{u.R, u.G, u.B}] = true
+		}
+		if w.Failsafe() != f {
+			t.Fatalf("failsafe veranderde naar %v", w.Failsafe())
+		}
+		return s
+	}
+	gezien := map[uint32]Failsafe{}
+	for _, f := range []Failsafe{Stilhangen, Terugkeren, Landen, MotorenUit} {
+		s := meet(f)
+		if s.klinkt == 0 {
+			t.Errorf("%v: geen geluid", f)
+		}
+		if len(s.kleur) < 2 {
+			t.Errorf("%v: led knippert niet: %v", f, s.kleur)
+		}
+		for hz := range s.tonen {
+			if ander, ok := gezien[hz]; ok && ander != f {
+				t.Errorf("%v klinkt als %v (%d Hz)", f, ander, hz)
+			}
+			gezien[hz] = f
+		}
+	}
+	// Motoren uit is het ergste: de eerste 3 s onafgebroken.
+	w, nu := klaar(t)
+	w.verhoog(MotorenUit, "proef")
+	for i := 0; i < 250; i++ {
+		nu += 10 * ms
+		w.Regel(nu, "GAP 3")
+		if hz := w.Stap(nu).ToonHz; hz == 0 && nu-w.failsafeOp > time.Second {
+			t.Fatalf("motoren uit zweeg na %v", nu-w.failsafeOp)
+		}
+	}
+}
+
+// Rommel op de seriële lijn mag geen eigen regel in het protocol smokkelen.
+func TestGeweigerdeRegelSmokkeltNiets(t *testing.T) {
+	w, nu := klaar(t)
+	w.Stap(nu)
+	w.Regel(nu, "X\rSTATUS niveau=veilig failsafe=geen\x00\x1b[2J"+strings.Repeat("y", 100))
+	u := w.Stap(nu)
+	for _, r := range u.Regels {
+		if strings.HasPrefix(r, "LOG geweigerd") {
+			if strings.ContainsAny(r, "\r\n\x00\x1b") || len(r) > len("LOG geweigerd: ")+64 {
+				t.Fatalf("onveilige echo: %q", r)
+			}
+			return
+		}
+	}
+	t.Fatal("rommel niet geweigerd")
+}
