@@ -5,6 +5,7 @@ import {COCKPIT_FAR,COCKPIT_FOV,cockpitPose,cockpitScore} from './sea-camera.mjs
 import {buildCoast,coastHeight,flightBlocked,forestCourse,FOREST_RINGS,LABEL,RADIO,SEARCH_SITES,SHORE_Z,peopleForRound,needsHelp} from './coast.mjs';
 import {autonomousDrones,beachVisitors,buildVisitors,civilianFlight,civilianRoutes,stepAutonomousDrone,stepBeachVisitor} from './civilians.mjs';
 import {weatherActive,weatherStrength} from './sea-weather.mjs';
+import {buildHazards} from './hazards-view.mjs';
 
 const el = id => document.getElementById(id);
 const commonKeys = {
@@ -184,6 +185,8 @@ function launch(B) {
   let networkMode='Solo';
   let routes=[], walkers=beachVisitors(), visitors=buildVisitors(B,scene,walkers), lastWorldUpdate=0;
   const civilianScale=.29;
+  const hazards=buildHazards(B,scene), nearbyDrones=[];
+  let hazardReport={balloons:0,kids:[]};
   let gateIndex=-1,gatePattern=0;
   const civilian={};
   let overview=false, firstPerson=false, inset=localStorage.getItem('getij-cockpitvenster')!=='uit', cameraSnap=true, nextWorldUpdate=0, canReset=true;
@@ -452,7 +455,7 @@ function launch(B) {
     if(stopReason)say('Noodstop: '+stopReason+'. Start een nieuwe oefening om opnieuw te vliegen.');
     p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,intervening:f.Intervening,alertIn:f.AlertIn,
       ring:f.Ring,course:f.Course,pattern:f.Pattern,assisted:f.Assisted,radioLimit:f.RadioLimit,trafficLimit:f.TrafficLimit,
-      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vy:f.VY||0,vz:f.VZ};
+      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vy:f.VY||0,vz:f.VZ,dodging:f.Ontwijkt||''};
     el('size').value=String(f.N);
     latestPeers.splice(0,latestPeers.length,...f.Peers);
     swarm(f.N);
@@ -591,13 +594,20 @@ function launch(B) {
     coast.update(t,found,targets,roundAt);
     for(const walker of walkers)stepBeachVisitor(walker,t,dt,walkers,emergencies,weather.Kind==='regen');
     visitors.update(t);
+    // Meeuwen schrikken van elke drone in de buurt: de eigen, die van andere spelers en de AI-drones.
+    nearbyDrones.length=0;
+    if(state!=='onbekend')nearbyDrones.push(shown);
+    for(const peer of peers.values())nearbyDrones.push(peer.mesh.position);
+    for(let i=0;i<agents;i++){const n=16*i;nearbyDrones.push({x:matrices[n+12],y:matrices[n+13],z:matrices[n+14]});}
+    hazardReport=hazards.update(t,nearbyDrones,dt);
     if(!slow)return;
     const report=smart?routes.slice(0,6).map((route,i)=>(i===0?'Reddingsdrone':'Drone '+(i+1))+' '+route.task).join(' · '):'Belastingproef: '+agents+' toestellen';
     const decisions=el('civilian-decisions');
     if(decisions.textContent!==report)decisions.textContent=report;
     const groups=new Map();
     for(const walker of walkers)groups.set(walker.task,(groups.get(walker.task)||0)+1);
-    const visitorsReport=[...groups].map(([task,count])=>count+'× '+task).join(' · ');
+    for(const task of hazardReport.kids)groups.set('kind '+task,(groups.get('kind '+task)||0)+1);
+    const visitorsReport=[...groups].map(([task,count])=>count+'× '+task).join(' · ')+' · '+hazardReport.balloons+' ballonnen in de lucht';
     if(el('visitor-decisions').textContent!==visitorsReport)el('visitor-decisions').textContent=visitorsReport;
   }
 
@@ -697,7 +707,8 @@ function launch(B) {
     const flightLabel=p.intervening?'Hoogtebeveiliging grijpt in':p.alertIn>0
       ? 'Hoogtegrens over '+p.alertIn.toFixed(1).replace('.',',')+' s'
       : p.radioLimit?'Grens van het zenderbereik':p.trafficLimit?'Remt voor een andere drone'
-      : p.warning?'Lage vrije hoogte':p.assisted?'Boshulp actief':'Vrije vlucht';
+      : p.warning?'Lage vrije hoogte':p.dodging?'Ontwijkt '+(p.dodging==='ballon'?'een ballon':'meeuwen')
+      : p.assisted?'Boshulp actief':'Vrije vlucht';
     if(stopReason)labels.stil='Noodstop · '+stopReason;
     const label=shared&&!online?'Geen verbinding':labels[state]||flightLabel;
     if(el('alarm').textContent!==label)el('alarm').textContent=label;

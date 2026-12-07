@@ -1,6 +1,7 @@
 import {COAST_CEILING,PEOPLE,SHORE_Z,coastHeight,flightBlocked,flightGround,forestCourse,landUnderDrone,limitFlight,personFloor,personTop} from './coast.mjs';
 import {weatherStrength} from './sea-weather.mjs';
 import {cockpitScore} from './sea-camera.mjs';
+import {avoidHazards} from './hazards.mjs';
 
 // Spelmeters en spelgrenzen voor het virtuele golfbassin.
 // De grenzen voor vrije hoogte komen uit src/zee-grenzen.json (zie zee-grenzen.test.mjs).
@@ -129,6 +130,9 @@ export function advancePilot(p, input, dt, t, people=PEOPLE,traffic=[],waveAt=wa
   p.vz=ease(p.vz,(forward*cos-side*sin)*7);
   p.vy=ease(p.vy,input.y*4);
   assistForest(p,input,weight,ring);
+  // Ballonnen en meeuwen: de stuurhulp wijkt zelf uit, daarna gelden de hoogtegrenzen nog.
+  p.dodging=avoidHazards(p,t,weight);
+  if(p.dodging)p.assisted=true;
   const previous={x:p.x,y:p.y,z:p.z};
   const next=limitFlight(p.x+p.vx*dt,p.z+p.vz*dt);
   p.x=next.x;p.z=next.z;p.radioLimit=next.limited;

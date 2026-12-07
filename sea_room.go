@@ -34,6 +34,7 @@ type seaPose struct {
 	TrafficLimit     bool
 	AlertIn          float64
 	Fault            string
+	Ontwijkt         string // "ballon" of "meeuwen" als de stuurhulp uitwijkt
 	// Golfvoorspelling voor de golfwacht (hardware/), enkel in de vlucht:
 	// Kam: vrije hoogte boven de hoogst mogelijke golf.
 	// Voorspeld: kleinste vrije hoogte in de komende 3 s als de drone blijft hangen.
@@ -267,8 +268,13 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 	p.vz += ((forward*cos-side*sin)*7 - p.vz) * weight
 	p.vy += (p.input.Y*4 - p.vy) * weight
 	previous := p.seaPose
+	p.Ontwijkt = ""
 	if p.Mode == "vlucht" {
 		p.assistForest(weight)
+		// Ballonnen en meeuwen: de stuurhulp wijkt zelf uit, daarna gelden de hoogtegrenzen nog.
+		if p.Ontwijkt = p.avoidHazards(t, weight); p.Ontwijkt != "" {
+			p.Assisted = true
+		}
 	}
 	p.X, p.Z, p.RadioLimit = seaCoast.limitFlight(p.X+p.vx*dt, p.Z+p.vz*dt)
 	if p.RadioLimit {

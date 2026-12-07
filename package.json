@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "coast:data": "node src/write-coast.mjs",
     "test": "node --test \"src/**/*.test.ts\" \"src/**/*.test.mjs\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "hazards:data": "node src/write-hazards.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "9.37.1"
