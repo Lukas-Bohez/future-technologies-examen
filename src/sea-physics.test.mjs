@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {advancePilot,canPhotograph,returnToDeck,wave,landHeight,clearance} from './sea-physics.mjs';
+import {advancePilot,canPhotograph,crossedRing,returnToDeck,wave,clearance} from './sea-physics.mjs';
+import {coastHeight,FOREST_RINGS,PEOPLE,TREES,obstacleTop} from './coast.mjs';
 test('Aanhoudend dalen bij bewegende golven en tegelovergangen houdt vrije hoogte',()=>{
   const p={x:-20,z:0,y:5};let warnings=0;
   for(let n=0;n<2400;n++){
@@ -44,27 +45,46 @@ test('De drone vliegt in neusrichting, kantelt en remt geleidelijk af',()=>{
 });
 
 test('De hoogtebeveiliging volgt de vaste kust en de bewegende zee',()=>{
-  const p={x:2,z:23,y:7};
+  const p={x:0,z:65,y:7};
   for(let n=0;n<200;n++)advancePilot(p,{x:0,z:0,y:-1},1/60,n/60);
   assert.ok(p.warning);
-  assert.ok(p.y>=landHeight(p.x,p.z)+.24+clearance);
+  assert.ok(p.y>=coastHeight(p.x,p.z)+.24+clearance);
 });
 
 test('Een reddingsfoto telt binnen bereik en voor de drone',()=>{
-  const target={x:3,z:8};
-  assert.equal(canPhotograph({x:0,z:0,yaw:0},target),true);
-  assert.equal(canPhotograph({x:0,z:0,yaw:Math.PI},target),false);
-  assert.equal(canPhotograph({x:0,z:-20,yaw:0},target),false);
+  const target=PEOPLE[0];
+  assert.equal(canPhotograph({x:0,y:7,z:0,yaw:0},target,0),true);
+  assert.equal(canPhotograph({x:0,y:7,z:0,yaw:Math.PI},target,0),false);
+  assert.equal(canPhotograph({x:0,y:7,z:-20,yaw:0},target,0),false);
+  assert.equal(canPhotograph({x:0,y:2,z:0,yaw:0},target,0),false);
 });
 
 test('De voorspelling waarschuwt vóór de huidige hoogtebeveiliging ingrijpt',()=>{
-  const p={x:2,z:23,y:8.5,vy:-2};
+  const p={x:0,z:65,y:7.5,vy:-2};
   advancePilot(p,{x:0,z:0,y:-1},0,0);
   assert.ok(p.alertIn>0&&p.alertIn<=1.5);
   assert.equal(p.warning,false);
   assert.equal(p.intervening,false);
-  assert.equal(p.y,8.5);
+  assert.equal(p.y,7.5);
 
   for(let n=0;n<100;n++)advancePilot(p,{x:0,z:0,y:-1},1/60,n/60);
   assert.equal(p.intervening,true);
+});
+
+test('De eerste ring telt alleen als de drone echt door de opening vliegt',()=>{
+  const ring=FOREST_RINGS[0];
+  const from={x:ring.x,y:ring.y,z:ring.z-1};
+  const to={x:ring.x,y:ring.y,z:ring.z+1};
+  assert.equal(crossedRing(ring,from,to),true);
+  assert.equal(crossedRing(ring,to,from),false);
+  assert.equal(crossedRing(ring,{...from,x:3},{...to,x:3}),false);
+});
+
+test('Boshulp remt en stijgt voor een boom op het vliegpad',()=>{
+  const tree=TREES.find(item=>Math.abs(item.x)>10);
+  const p={x:tree.x,y:obstacleTop(tree.x,tree.z)-.4,z:tree.z-3.5,vz:6};
+  advancePilot(p,{x:0,z:1,y:0},.05,0);
+  assert.equal(p.assisted,true);
+  assert.ok(p.y>obstacleTop(tree.x,tree.z)-.4);
+  assert.ok(p.vz<6);
 });

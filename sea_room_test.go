@@ -155,16 +155,40 @@ func TestUitvalVanEenPilootLaatDeAndereDoorvliegen(t *testing.T) {
 }
 
 func TestZeeWaarschuwtVoordatDeDroneWordtBegrensd(t *testing.T) {
-	pilot := seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Mode: "vlucht", X: 2, Y: 8.5, Z: 23}}, vy: -2}
-	pilot.advance(0, 0)
-	if pilot.AlertIn <= 0 || pilot.AlertIn > 1.5 || pilot.Warning || pilot.Intervening || pilot.Y != 8.5 {
+	pilot := seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Mode: "vlucht", X: 0, Y: 7.5, Z: 65}}, vy: -2}
+	pilot.advance(0, 0, seaCoast.People)
+	if pilot.AlertIn <= 0 || pilot.AlertIn > 1.5 || pilot.Warning || pilot.Intervening || pilot.Y != 7.5 {
 		t.Fatalf("vroegtijdige waarschuwing ontbreekt: %+v", pilot.seaPose)
 	}
 	pilot.input.Y = -1
 	for i := 0; i < 100; i++ {
-		pilot.advance(1.0/60, float64(i)/60)
+		pilot.advance(1.0/60, float64(i)/60, seaCoast.People)
 	}
 	if !pilot.Intervening {
 		t.Fatal("hoogtebeveiliging grijpt niet in")
+	}
+}
+
+func TestReddingsmissieLooptDoor(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	s.rescued = len(s.people)
+	for _, target := range s.people {
+		s.found[target.ID] = true
+	}
+	first := s.people[0]
+	s.next = .25
+	s.advance(now.Add(300 * time.Millisecond))
+	if s.round != 2 || s.people[0] == first || len(s.found) != 0 || s.rescued != len(s.people) {
+		t.Fatalf("nieuwe oproep ontbreekt: ronde %d, gered %d", s.round, s.rescued)
+	}
+}
+
+func TestBosringEnVlieghulp(t *testing.T) {
+	ring := seaCoast.Rings[0]
+	p := seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Mode: "vlucht", X: ring.X, Y: ring.Y, Z: ring.Z - .1}}, vz: 4}
+	p.advance(.05, 0, seaCoast.People)
+	if p.Ring != 1 || !p.Assisted {
+		t.Fatalf("ringpassage of assistentie ontbreekt: %+v", p.seaPlayer)
 	}
 }

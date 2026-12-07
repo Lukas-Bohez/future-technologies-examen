@@ -1,0 +1,311 @@
+// De kust van Getij: strand, duinen, bos, een vuurtoren op de rotsen en mensen die
+// gered moeten worden door ze te fotograferen. Spelmeters, net als sea-physics.mjs.
+//
+// Eén wereld: de zee ligt rond (0, 0) en loopt tot |x|, |z| ≈ 37. Aan de noordkant (z ≥ 38)
+// liggen strand, duinen, het bos en de vuurtoren op de rotsen.
+// Alles hier is deterministisch, zodat elk scherm in een gedeelde vlucht dezelfde wereld ziet.
+//
+// sea.mjs tekent de kust met buildCoast en maakt foto's met snapPhoto. sea-physics.mjs houdt
+// de drone met landUnderDrone en personFloor boven grond, bomen, vuurtoren en mensen.
+
+export const SHORE_Z = 38;
+const LAND_TILE = 2;
+const LAND = { minX: -38, maxX: 38, minZ: SHORE_Z, maxZ: 76 };
+export const COAST_BOUNDS = { minX: LAND.minX, maxX: LAND.maxX, minZ: -36, maxZ: LAND.maxZ };
+export const COAST_CEILING = 26;
+export const LIGHTHOUSE = { x: -30, z: 42, height: 15 };
+/** Open plek in het bos waar een wandelaar verdwaald is. */
+export const CLEARING = { x: 14, z: 64, radius: 5 };
+export const FOREST_RINGS = Object.freeze([
+  {x:0,y:8,z:49,radius:2.55}, {x:0,y:10,z:55,radius:2.55},
+  {x:2,y:12,z:61,radius:2.55}, {x:0,y:13,z:67,radius:2.55},
+  {x:0,y:13,z:73,radius:2.55},
+]);
+
+/** Camera onder de drone: kijkt schuin naar beneden. Grenzen voor een bruikbare reddingsfoto. */
+export const CAMERA = { fovDeg: 70, minHeight: 3, maxHeight: 14 };
+/** Nooit lager dan dit boven een hoofd, binnen deze horizontale straal (niemand raken). */
+export const PERSON_SAFETY = { radius: 3, margin: 3 };
+
+// Een vaste "ruis" zonder RNG-toestand: dezelfde (x, z) geeft overal hetzelfde getal in [0, 1).
+function hash(x, z) {
+  const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+const ROCKS = { minX: -38, maxX: -22, minZ: SHORE_Z, maxZ: 48 };
+const inBox = (b, x, z) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
+
+/** Bovenkant van de grond (zand, gras, rots) op (x, z), of -Infinity boven zee. */
+export function coastHeight(x, z) {
+  if (z < SHORE_Z - LAND_TILE / 2 || x < LAND.minX - 1 || x > LAND.maxX + 1 || z > LAND.maxZ + 1) return -Infinity;
+  const u = Math.round(x / LAND_TILE) * LAND_TILE, v = Math.round(z / LAND_TILE) * LAND_TILE;
+  const d = v - SHORE_Z;
+  let h;
+  if (d < 10) h = 0.6 + d * 0.12; // strand
+  else if (d < 16) h = 1.8 + (d - 10) * 0.25; // duinen
+  else h = 3.3 + Math.round(hash(u, v) * 2) * 0.25; // grasland en bos
+  if (inBox(ROCKS, u, v)) h = Math.max(h, 2.6 + Math.round(hash(v, u) * 3) * 0.4);
+  return Math.round(h * 10) / 10;
+}
+
+function surfaceKind(x, z) {
+  const d = Math.round(z / LAND_TILE) * LAND_TILE - SHORE_Z;
+  if (inBox(ROCKS, x, z)) return 'rots';
+  if (d < 10) return 'zand';
+  if (d < 16) return 'duin';
+  return 'gras';
+}
+
+// Bomen op een vast raster met wat verschuiving, niet bij de vuurtoren of het pad naar het strand.
+const TREES = [];
+for (let z = SHORE_Z + 18; z <= LAND.maxZ - 2; z += 6) {
+  for (let x = LAND.minX + 2; x <= LAND.maxX - 2; x += 6) {
+    const jx = (hash(x, z) - 0.5) * 3, jz = (hash(z, x) - 0.5) * 3;
+    const tx = Math.round(x + jx), tz = Math.round(z + jz);
+    if (Math.abs(tx) < 4) continue; // pad
+    if (Math.hypot(tx - LIGHTHOUSE.x, tz - LIGHTHOUSE.z) < 9) continue;
+    if (Math.hypot(tx - CLEARING.x, tz - CLEARING.z) < CLEARING.radius) continue;
+    if (hash(tx, tz) < 0.18) continue; // open plekken
+    TREES.push({ x: tx, z: tz, trunk: 2 + Math.round(hash(tz, tx) * 2), crown: 3 });
+  }
+}
+export { TREES };
+
+/** Hoogste vast obstakel (grond, boom, vuurtoren) op (x, z). -Infinity boven open zee. */
+export function obstacleTop(x, z) {
+  let top = coastHeight(x, z);
+  for (const t of TREES) {
+    if (Math.abs(x - t.x) <= 1.6 && Math.abs(z - t.z) <= 1.6) top = Math.max(top, coastHeight(t.x, t.z) + t.trunk + t.crown);
+  }
+  if (Math.abs(x - LIGHTHOUSE.x) <= 2.6 && Math.abs(z - LIGHTHOUSE.z) <= 2.6) {
+    top = Math.max(top, coastHeight(LIGHTHOUSE.x, LIGHTHOUSE.z) + LIGHTHOUSE.height + 2);
+  }
+  return top;
+}
+
+/** Hoogste obstakel onder de hele quad (zelfde straal als waterUnderDrone in sea-physics). */
+export function landUnderDrone(x, z, radius = 1.24) {
+  if (z + radius < SHORE_Z - 1) return -Infinity;
+  let top = -Infinity;
+  for (const dx of [-radius, 0, radius]) for (const dz of [-radius, 0, radius]) top = Math.max(top, obstacleTop(x + dx, z + dz));
+  return top;
+}
+
+/**
+ * Wie moet er gered worden? Vaste plekken: zwemmers in nood op zee, iemand op het strand
+ * en iemand die vastzit op de rotsen bij de vuurtoren.
+ */
+export const PEOPLE = Object.freeze([
+  { id: 1, kind: 'zwemmer', x: 3, z: 8 },
+  { id: 2, kind: 'zwemmer', x: -18, z: 8 },
+  { id: 3, kind: 'zwemmer', x: 22, z: 18 },
+  { id: 4, kind: 'zwemmer', x: -8, z: -24 },
+  { id: 5, kind: 'zwemmer', x: 28, z: -26 },
+  { id: 6, kind: 'strand', x: 6, z: 42 },
+  { id: 7, kind: 'zand', x: -14, z: 44 },
+  { id: 8, kind: 'rots', x: -26, z: 40 },
+  { id: 9, kind: 'bos', x: CLEARING.x, z: CLEARING.z },
+].map((p) => Object.freeze(p)));
+
+export const LABEL = { zwemmer: 'zwemmer in nood', strand: 'gewonde op het strand', zand: 'bezoeker onder het zand', rots: 'vastgelopen op de rotsen', bos: 'verdwaalde wandelaar in het bos' };
+
+export function peopleForRound(round) {
+  if (round === 1) return PEOPLE;
+  return PEOPLE.map(p => ({ ...p, x: p.x + (round + 3*p.id)%5 - 2,
+    z: p.z + ((Math.floor(round/5) + 2*p.id)%7 - 3)*.65 }));
+}
+
+/** Bovenkant van het hoofd. Een zwemmer deint mee met de golf. */
+export function personTop(p, t, wave) {
+  if(p.kind==='zwemmer')return wave(p.x,p.z,t)+.5;
+  return coastHeight(p.x,p.z)+(p.kind==='zand'?.4:1.8);
+}
+
+export function needsHelp(p, t, roundAt) {
+  return t-roundAt >= (p.id-1)*3;
+}
+
+/** Hetzelfde kustprofiel en dezelfde obstakels voor de Go-simulatie. */
+export function coastLayout() {
+  const heights = [];
+  for (let z = LAND.minZ; z <= LAND.maxZ; z += LAND_TILE) {
+    for (let x = LAND.minX; x <= LAND.maxX; x += LAND_TILE) heights.push(coastHeight(x, z));
+  }
+  const obstacles = TREES.map(t => ({ x: t.x, z: t.z, half: 1.6, top: coastHeight(t.x, t.z) + t.trunk + t.crown }));
+  obstacles.push({ x: LIGHTHOUSE.x, z: LIGHTHOUSE.z, half: 2.6, top: obstacleTop(LIGHTHOUSE.x, LIGHTHOUSE.z) });
+  const people = PEOPLE.map(p => ({ ...p, swimmer: p.kind === 'zwemmer', top: personTop(p, 0, () => 0) }));
+  return { bounds: COAST_BOUNDS, ceiling: COAST_CEILING, shore: SHORE_Z, tile: LAND_TILE,
+    heights, obstacles, people, rings: FOREST_RINGS, camera: CAMERA, safety: PERSON_SAFETY };
+}
+
+/**
+ * Laagst toegelaten hoogte voor een drone op (x, z) vanwege mensen: nooit binnen
+ * PERSON_SAFETY.radius horizontaal én minder dan PERSON_SAFETY.margin boven een hoofd.
+ * Ook al geredde mensen tellen: die zijn er nog.
+ */
+export function personFloor(x, z, t, wave, people = PEOPLE) {
+  let floor = -Infinity;
+  for (const p of people) {
+    if (Math.hypot(x - p.x, z - p.z) < PERSON_SAFETY.radius) floor = Math.max(floor, personTop(p, t, wave) + PERSON_SAFETY.margin);
+  }
+  return floor;
+}
+
+/** Straal op de grond die de camera ziet vanop hoogte h. */
+export function footprint(h) {
+  return Math.max(0, h) * Math.tan((CAMERA.fovDeg / 2) * Math.PI / 180);
+}
+
+/**
+ * Een foto maken. Iemand is gered als hij in beeld is en de drone tussen CAMERA.minHeight
+ * en CAMERA.maxHeight boven zijn hoofd hangt (lager is gevaarlijk, hoger onherkenbaar).
+ * `rescued` is een Set met id's; die wordt aangevuld. Geeft ook een Nederlandse melding.
+ */
+export function snapPhoto(drone, people, t, wave, rescued) {
+  const saved = [], tooLow = [], tooHigh = [];
+  for (const p of people) {
+    if (rescued.has(p.id)) continue;
+    const h = drone.y - personTop(p, t, wave);
+    const d = Math.hypot(drone.x - p.x, drone.z - p.z);
+    if (d > footprint(Math.min(h, CAMERA.maxHeight * 1.5))) continue;
+    if (h < CAMERA.minHeight) tooLow.push(p.id);
+    else if (h > CAMERA.maxHeight) tooHigh.push(p.id);
+    else { rescued.add(p.id); saved.push(p.id); }
+  }
+  const left = people.filter((p) => !rescued.has(p.id)).length;
+  let message;
+  if (saved.length) {
+    const who = saved.map((id) => LABEL[people.find((p) => p.id === id).kind]).join(', ');
+    message = left ? `Gered: ${who}. Nog ${left} te gaan.` : `Gered: ${who}. Iedereen is gered!`;
+  } else if (tooLow.length) message = `Te laag voor een foto: blijf minstens ${CAMERA.minHeight} m boven het hoofd.`;
+  else if (tooHigh.length) message = `Te hoog: daal tot onder ${CAMERA.maxHeight} m boven de persoon.`;
+  else message = 'Niemand in beeld. Zoek de rode bakens.';
+  return { saved, tooLow, tooHigh, left, message };
+}
+
+/** Alle vaste voxels van de kust als {x, y, z, sx, sy, sz, color}. Eén thin-instance-mesh. */
+export function coastVoxels() {
+  const out = [];
+  const colors = { zand: [0.93, 0.84, 0.6], duin: [0.83, 0.8, 0.52], gras: [0.42, 0.66, 0.33], rots: [0.52, 0.55, 0.58] };
+  for (let z = LAND.minZ; z <= LAND.maxZ; z += LAND_TILE) {
+    for (let x = LAND.minX; x <= LAND.maxX; x += LAND_TILE) {
+      const top = coastHeight(x, z);
+      const base = -3; // tot onder de laagste golf, zodat er geen gat is aan de waterlijn
+      const c = colors[surfaceKind(x, z)];
+      const shade = 0.94 + hash(x + 1, z) * 0.1;
+      out.push({ x, y: (top + base) / 2, z, sx: LAND_TILE, sy: top - base, sz: LAND_TILE, color: c.map((v) => Math.min(1, v * shade)) });
+    }
+  }
+  for (const t of TREES) {
+    const g = coastHeight(t.x, t.z);
+    out.push({ x: t.x, y: g + t.trunk / 2, z: t.z, sx: 0.8, sy: t.trunk, sz: 0.8, color: [0.45, 0.3, 0.17] });
+    const leaf = [0.16 + hash(t.x, 1) * 0.08, 0.45 + hash(1, t.z) * 0.12, 0.2];
+    out.push({ x: t.x, y: g + t.trunk + 1, z: t.z, sx: 3, sy: 2, sz: 3, color: leaf });
+    out.push({ x: t.x, y: g + t.trunk + 2.5, z: t.z, sx: 1.8, sy: 1, sz: 1.8, color: leaf.map((v) => v * 1.1) });
+  }
+  // Vuurtoren: rood-witte ringen op de rotsen, met een omloop bovenaan.
+  const g = coastHeight(LIGHTHOUSE.x, LIGHTHOUSE.z);
+  for (let k = 0; k < LIGHTHOUSE.height; k += 2) {
+    const w = 3.2 - k * 0.06;
+    out.push({ x: LIGHTHOUSE.x, y: g + k + 1, z: LIGHTHOUSE.z, sx: w, sy: 2, sz: w, color: (k / 2) % 2 ? [0.95, 0.95, 0.93] : [0.82, 0.18, 0.16] });
+  }
+  out.push({ x: LIGHTHOUSE.x, y: g + LIGHTHOUSE.height + 0.25, z: LIGHTHOUSE.z, sx: 4.4, sy: 0.5, sz: 4.4, color: [0.15, 0.2, 0.22] });
+  out.push({ x: LIGHTHOUSE.x, y: g + LIGHTHOUSE.height + 2.3, z: LIGHTHOUSE.z, sx: 2.6, sy: 0.6, sz: 2.6, color: [0.82, 0.18, 0.16] });
+  return out;
+}
+
+function setMatrix(buf, i, x, y, z, sx, sy, sz) {
+  const n = i * 16;
+  buf.fill(0, n, n + 16);
+  buf[n] = sx; buf[n + 5] = sy; buf[n + 10] = sz; buf[n + 15] = 1;
+  buf[n + 12] = x; buf[n + 13] = y; buf[n + 14] = z;
+}
+
+/**
+ * Bouwt de kust in Babylon. Eén mesh voor alle vaste voxels (één draw call), één voor de
+ * mensen en één voor hun bakens. Geeft {update(t, rescued), people} terug.
+ */
+export function buildCoast(B, scene, { wave, people = PEOPLE }) {
+  const mat = (name, hex, emissive) => {
+    const m = new B.StandardMaterial(name, scene);
+    m.diffuseColor = B.Color3.FromHexString(hex);
+    m.specularColor = B.Color3.Black();
+    if (emissive) m.emissiveColor = B.Color3.FromHexString(emissive);
+    return m;
+  };
+  const voxels = coastVoxels();
+  const land = B.MeshBuilder.CreateBox('Kust', { size: 1 }, scene);
+  land.material = mat('Kustkleur', '#ffffff');
+  const lm = new Float32Array(voxels.length * 16), lc = new Float32Array(voxels.length * 4);
+  voxels.forEach((v, i) => {
+    setMatrix(lm, i, v.x, v.y, v.z, v.sx, v.sy, v.sz);
+    lc.set([...v.color, 1], i * 4);
+  });
+  land.thinInstanceSetBuffer('matrix', lm, 16, true);
+  land.thinInstanceSetBuffer('color', lc, 4, true);
+  land.freezeWorldMatrix();
+  land.isPickable = false;
+
+  // Het licht van de vuurtoren: een eigen materiaal dat zelf licht geeft.
+  const lamp = B.MeshBuilder.CreateBox('Vuurtorenlicht', { size: 1.6 }, scene);
+  lamp.material = mat('Lamp', '#fff1a8', '#ffd84a');
+  lamp.position.set(LIGHTHOUSE.x, coastHeight(LIGHTHOUSE.x, LIGHTHOUSE.z) + LIGHTHOUSE.height + 1.3, LIGHTHOUSE.z);
+
+  // Mensen: lijf en hoofd samen als één mesh; kleur per persoon (rood = wacht, groen = gered).
+  const body = B.MeshBuilder.CreateBox('Lijf', { width: 0.6, height: 1.2, depth: 0.4 }, scene);
+  const head = B.MeshBuilder.CreateBox('Hoofd', { size: 0.45 }, scene);
+  body.position.y = -0.85; head.position.y = -0.22;
+  const person = B.Mesh.MergeMeshes([body, head], true);
+  person.material = mat('Mensen', '#ffffff');
+  person.isPickable = false;
+  person.alwaysSelectAsActiveMesh = true;
+  const pm = new Float32Array(people.length * 16), pc = new Float32Array(people.length * 4);
+  person.thinInstanceSetBuffer('matrix', pm, 16, false);
+  person.thinInstanceSetBuffer('color', pc, 4, false);
+
+  // Bakens: een dunne rode zuil boven wie nog wacht, zodat je ze van ver ziet.
+  const beacon = B.MeshBuilder.CreateBox('Baken', { width: 0.25, height: 6, depth: 0.25 }, scene);
+  beacon.material = mat('Bakenkleur', '#ff4a2a', '#c8331c');
+  beacon.material.alpha = 0.55;
+  beacon.isPickable = false;
+  beacon.alwaysSelectAsActiveMesh = true;
+  const bm = new Float32Array(people.length * 16);
+  beacon.thinInstanceSetBuffer('matrix', bm, 16, false);
+
+  const boots=[];
+  for(const x of [-.23,.23]){
+    const leg=B.MeshBuilder.CreateBox('Been',{width:.24,height:.7,depth:.33},scene);
+    leg.position.set(x,.12,.1);
+    leg.rotation.x=.4;
+    boots.push(leg);
+  }
+  const buried=B.Mesh.MergeMeshes(boots,true);
+  buried.material=mat('Benen boven het zand','#394979');
+  buried.alwaysSelectAsActiveMesh=true;
+  const buriedMatrix=new Float32Array(people.length*16);
+  buried.thinInstanceSetBuffer('matrix',buriedMatrix,16,false);
+
+  function update(t, rescued = new Set(), activePeople = people, roundAt = 0) {
+    activePeople.forEach((p, i) => {
+      const top = personTop(p, t, wave);
+      const ok = rescued.has(p.id);
+      const active=needsHelp(p,t,roundAt);
+      const underSand=active&&!ok&&p.kind==='zand';
+      const body=underSand?0:1;
+      setMatrix(pm,i,p.x,top,p.z,body,body*(p.kind==='zwemmer'?.48:1),body);
+      const legs=underSand?1:0;
+      setMatrix(buriedMatrix,i,p.x,coastHeight(p.x,p.z)+.05,p.z,legs,legs,legs);
+      pc.set(ok ? [0.3, 0.78, 0.42, 1] : p.kind === 'zwemmer' ? [1, 0.55, 0.12, 1] : [0.92, 0.25, 0.2, 1], i * 4);
+      const s = active&&!ok?1:0;
+      setMatrix(bm, i, p.x, top + 3.6 + 0.3 * Math.sin(t * 3 + i), p.z, s, s, s);
+    });
+    person.thinInstanceBufferUpdated('matrix');
+    person.thinInstanceBufferUpdated('color');
+    beacon.thinInstanceBufferUpdated('matrix');
+    buried.thinInstanceBufferUpdated('matrix');
+    lamp.rotation.y = t * 1.5;
+  }
+  update(0);
+  return { update, people, meshes: [land, lamp, person, beacon] };
+}

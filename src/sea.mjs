@@ -1,20 +1,21 @@
 import {
-  advancePilot, returnToDeck, wave, tile, clearance, landHeight, surface,
-  terrainUnderDrone, hullDepth, canPhotograph,
+  advancePilot, returnToDeck, wave, tile, surface, canPhotograph,
 } from './sea-physics.mjs';
+import {buildCoast,FOREST_RINGS,LABEL,SHORE_Z,peopleForRound,needsHelp} from './coast.mjs';
+import {buildVisitors,civilianFlight,civilianRoutes} from './civilians.mjs';
 
 const el = id => document.getElementById(id);
-const bindings = {
-  z:'voor', s:'achter', q:'links', d:'rechts', e:'omhoog', a:'omlaag',
+const commonKeys = {
+  s:'achter', d:'rechts', e:'omhoog',
   arrowup:'pitch-voor', arrowdown:'pitch-achter', arrowleft:'draai-links', arrowright:'draai-rechts',
 };
+const layouts={
+  azerty:{keys:{z:'voor',q:'links',a:'omlaag'},moves:['Z/S','Q/D','E/A']},
+  qwerty:{keys:{w:'voor',a:'links',q:'omlaag'},moves:['W/S','A/D','E/Q']},
+};
 
-async function launch(B) {
+function launch(B) {
   if (!B) throw Error('Babylon.js kon niet laden.');
-  const response = await fetch(new URL('./rescue-targets.json', import.meta.url));
-  if (!response.ok) throw Error('De reddingsmissie kon niet laden.');
-  const targets = await response.json();
-
   const canvas = el('sea');
   const engine = new B.Engine(canvas, true, {stencil:false});
   function resize(){
@@ -30,10 +31,10 @@ async function launch(B) {
   scene.fogMode = B.Scene.FOGMODE_LINEAR;
   scene.fogColor = B.Color3.FromHexString('#b1d5d4');
   scene.fogStart = 36;
-  scene.fogEnd = 94;
+  scene.fogEnd = 158;
   const camera = new B.FreeCamera('Volgcamera', new B.Vector3(0, 5, -9), scene);
   camera.minZ = .2;
-  camera.maxZ = 125;
+  camera.maxZ = 180;
   const light = new B.HemisphericLight('Daglicht', new B.Vector3(-.4,1,-.3), scene);
   light.intensity = 1.15;
   function material(name, color, glow) {
@@ -65,11 +66,8 @@ async function launch(B) {
     return {mesh,matrices,colors};
   }
 
-  const seaTiles=[], landTiles=[];
-  for(let ix=-18;ix<=18;ix++)for(let iz=-18;iz<=18;iz++){
-    const x=ix*tile,z=iz*tile, height=landHeight(x,z);
-    (height?landTiles:seaTiles).push({x,z});
-  }
+  const seaTiles=[];
+  for(let x=-38;x<=38;x+=tile)for(let z=-36;z<SHORE_Z;z+=tile)seaTiles.push({x,z});
   function paintWater(i,x,z,matrices,colors,clock=0){
     const h=wave(x,z,clock), k=i*4;
     matrices[i*16+13]=h-3.5;
@@ -79,37 +77,27 @@ async function launch(B) {
     colors[k+3]=1;
   }
   const sea=initTiles('Voxelgolven',seaTiles,paintWater);
-  initTiles('Strand en kust',landTiles,(i,x,z,matrices,colors)=>{
-    const h=landHeight(x,z), shade=(Math.abs(x*13+z*7)%7)*.016;
-    matrices[i*16+13]=h-3.5;
-    colors.set(h===2.4?[.87,.72-shade,.44,1]:[.22+shade,.46-shade,.25,1],i*4);
+  const coast=buildCoast(B,scene,{wave});
+  const gateInactive=material('Ringen','#4b8db0','#335e73');
+  const gateNext=material('Volgende ring','#ffcb63','#a56023');
+  const gateDone=material('Ring gepasseerd','#8ce3a2','#285d38');
+  const gates=FOREST_RINGS.map((ring,i)=>{
+    const mesh=B.MeshBuilder.CreateTorus('Ring '+(i+1),{diameter:2*ring.radius,thickness:.16,tessellation:28},scene);
+    mesh.rotation.x=Math.PI/2;
+    mesh.position.set(ring.x,ring.y,ring.z);
+    mesh.isPickable=false;
+    return mesh;
   });
-
-  const bark=material('Stam','#695037'), leaf=material('Dennen','#215b46');
-  const trees=[];
-  for(const {x,z} of landTiles){
-    if(z<28||landHeight(x,z)<4.4||(x*x+z*7)%13>2||Math.abs(x-17)<3)continue;
-    trees.push(box('Stam',.35,1.9,.35,bark,x,5.25,z));
-    trees.push(box('Kruin',1.45,1.1,1.45,leaf,x,6.1,z));
-    trees.push(box('Punt',.85,.9,.85,leaf,x,7,z));
-  }
-  if(trees.length)B.Mesh.MergeMeshes(trees,true,true,undefined,false,true);
-  const white=material('Kalk','#f2edd3'), red=material('Dak','#b64031');
-  const glass=material('Lantaarn','#ffe6a3','#705223');
-  const towerX=16,towerZ=30,towerY=landHeight(towerX,towerZ);
-  box('Vuurtorenfundering',3.3,.5,3.3,red,towerX,towerY+.25,towerZ);
-  for(let i=0;i<4;i++)box('Vuurtoren',2.2,i===3?1.2:1.55,2.2,i%2?red:white,towerX,towerY+1.25+i*1.5,towerZ);
-  box('Lantaarn',2.5,1.2,2.5,glass,towerX,towerY+7,towerZ);
-  box('Vuurtorendak',2.9,.45,2.9,red,towerX,towerY+7.82,towerZ);
-  box('Dakspits',1,.6,1,red,towerX,towerY+8.28,towerZ);
+  let targets=coast.people, round=1, rescued=0, nextRound=0, roundAt=0;
 
   const hull=material('Romp','#ff733c'), rotor=material('Rotoren','#16323a');
   const parts=[box('Romp',1.25,.48,.8,hull),box('Arm links',.18,.14,1.6,rotor,-.5),box('Arm rechts',.18,.14,1.6,rotor,.5)];
   for(const x of [-.5,.5])for(const z of [-.7,.7])parts.push(box('Rotor',.7,.09,.32,rotor,x,.16,z));
   const pilot=B.Mesh.MergeMeshes(parts,true,true,undefined,false,true);
-  const fleet=pilot.clone('Autonome zwerm',null,true);
-  fleet.makeGeometryUnique();
-  fleet.material=material('Zwerm','#c0d8c8','#2b503e');
+  const fleetMaterial=material('Civiele drones','#c0d8c8','#2b503e');
+  const fleet=B.Mesh.MergeMeshes([box('Romp civiel',.8,.3,1.4,fleetMaterial),
+    box('Dwarsbalk civiel',1.8,.12,.25,fleetMaterial,0,.03,.35),
+    box('Dwarsbalk civiel',1.8,.12,.25,fleetMaterial,0,.03,-.35)],true);
   fleet.alwaysSelectAsActiveMesh=true;
   const peerMaterial=material('Andere piloten','#43c5ee','#15405c');
   const peers=new Map(), latestPeers=[];
@@ -119,34 +107,41 @@ async function launch(B) {
   mark.position.y=.36;
   const deckMaterial=material('Dek','#cfac72');
   const pad=box('Drijvend dek',3,.5,3,deckMaterial);
-  const buoy=material('Boei','#f99b36','#5c2608');
-  const jacket=material('Reddingsvest','#f34e35','#6b1c12');
-  const skin=material('Gezicht','#e9b27b');
-  const foundJacket=material('Gespot','#8bdb96','#265b35');
-  for(const target of targets){
-    target.root=new B.TransformNode(target.label,scene);
-    if(!landHeight(target.x,target.z)){
-      box('Reddingsboei',1.2,.32,1.2,buoy,0,.12).parent=target.root;
-    }
-    box('Benen',.34,.4,.29,rotor,0,.43).parent=target.root;
-    target.coat=box('Reddingsvest',.55,.56,.34,jacket,0,.86);
-    target.coat.parent=target.root;
-    box('Hoofd',.34,.34,.34,skin,0,1.32).parent=target.root;
-    box('Arm',.18,.53,.2,jacket,.37,1.08).parent=target.root;
-  }
 
   let state='dek', fault='', t=0, p, matrices, agents=0, ownSlot=-1, ownHomeX=0, ownHomeZ=0;
+  let routes=[], visitors;
+  let gateIndex=-1;
+  const civilian={};
   let overview=false, firstPerson=false, cameraSnap=true, nextWorldUpdate=0, canReset=true;
   let shared=false, online=false, pending=null, sending=null, revision=0, found=new Set();
   let connecting=!location.hostname.endsWith('github.io');
-  const client=Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16)).join('-');
+  const client=sessionStorage.getItem('getij-piloot')||Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16)).join('-');
+  sessionStorage.setItem('getij-piloot',client);
   const keys=new Set(), reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const keyboard=el('keyboard-layout');
+  const savedLayout=localStorage.getItem('getij-layout');
+  if(Object.hasOwn(layouts,savedLayout))keyboard.value=savedLayout;
+  let bindings;
+  function setLayout(){
+    const layout=layouts[keyboard.value];
+    bindings={...commonKeys,...layout.keys};
+    ['forward-keys','side-keys','height-keys'].forEach((id,i)=>el(id).textContent=layout.moves[i]);
+    keys.clear();
+  }
+  keyboard.onchange=()=>{
+    localStorage.setItem('getij-layout',keyboard.value);
+    setLayout();
+  };
+  setLayout();
   const goal=B.Vector3.Zero(), view=B.Vector3.Zero(), look=B.Vector3.Zero();
   const heightOK=new B.Color3(.15,.55,.3), heightWarn=new B.Color3(1,.15,.01);
   const say=text=>{if(el('log').textContent!==text)el('log').textContent=text;};
   function swarm(n) {
     if(n===agents)return;
     agents=n;
+    routes=civilianRoutes(n);
+    visitors?.dispose();
+    visitors=buildVisitors(B,scene,routes);
     matrices=new Float32Array(agents*16);
     for(let i=0;i<agents;i++){
       const offset=i*16;
@@ -158,14 +153,16 @@ async function launch(B) {
   }
   function showFound(ids){
     found=new Set(ids);
-    for(const target of targets)target.coat.material=found.has(target.id)?foundJacket:jacket;
-    el('mission-count').textContent=found.size+' / '+targets.length+' gespot';
+    coast.update(t,found,targets,roundAt);
+    el('mission-count').textContent='Ronde '+round+' · '+found.size+'/'+targets.length+' gered';
+    el('rescued-total').textContent=rescued+' in totaal gered';
   }
   function reset(){
     state='dek';t=0;fault='';cameraSnap=true;keys.clear();
     ownSlot=-1;ownHomeX=ownHomeZ=0;
+    round=1;rescued=nextRound=roundAt=0;targets=peopleForRound(round);
     p={x:0,z:0,y:.8,gap:.8};
-    swarm(Number(el('size').value)-1);
+    swarm(Number(el('size').value));
     showFound([]);
     el('photo-preview').hidden=true;
     say('Stijg op en zoek de mensen bij de boei, op het strand en aan de bosrand.');
@@ -177,14 +174,14 @@ async function launch(B) {
   }
   function order(action,target){
     if(pending?.action==='stop')return;
-    pending={action,n:Number(el('size').value),revision,fault:el('sea-fault').value,target};
+    pending={action,n:Number(el('size').value),revision,fault:el('sea-fault').value,target,round};
   }
   function stop(){if(shared)order('stop');else halt();}
   function start(){
     if(state!=='dek'||el('fly').disabled)return;
     canvas.focus({preventScroll:true});
     if(shared){order('start');return;}
-    state='vlucht';p.y=4;
+    state='vlucht';p.y=4;roundAt=t;
     say('Vlieg richting kust. Richt je drone op een persoon en druk op F.');
   }
   function capture(target){
@@ -194,15 +191,15 @@ async function launch(B) {
       photo.height=Math.max(1,Math.round(320*canvas.height/canvas.width));
       photo.getContext('2d').drawImage(canvas,0,0,photo.width,photo.height);
       el('photo-image').src=photo.toDataURL('image/jpeg',.82);
-      el('photo-label').textContent=target.label;
+      el('photo-label').textContent=LABEL[target.kind];
       el('photo-preview').hidden=false;
     });
-    say(found.size===targets.length?'Missie voltooid. Alle personen zijn gelokaliseerd.':target.label+' gefotografeerd. Reddingsteam verwittigd.');
+    say(found.size===targets.length?'Iedereen in deze ronde is gered. Nieuwe oproep op komst.':LABEL[target.kind]+' gefotografeerd. Reddingsteam verwittigd.');
   }
   function photoTarget(){
     let closest, distance=Infinity;
     for(const target of targets){
-      if(found.has(target.id)||!canPhotograph(p,target))continue;
+      if(found.has(target.id)||!needsHelp(target,t,roundAt)||!canPhotograph(p,target,t))continue;
       const d=Math.hypot(target.x-p.x,target.z-p.z);
       if(d<distance){closest=target;distance=d;}
     }
@@ -212,9 +209,11 @@ async function launch(B) {
     if(state!=='vlucht')return;
     if(overview){say('Wissel naar je dronecamera om een foto te maken.');return;}
     const target=photoTarget();
-    if(!target){say('Richt de neus op een persoon en vlieg dichterbij.');return;}
+    if(!target){say('Richt op een rood baken. Blijf 3 tot 14 m boven de persoon.');return;}
     if(shared){order('photo',target.id);return;}
+    rescued++;
     showFound([...found,target.id]);capture(target);
+    if(found.size===targets.length)nextRound=t+2.5;
   }
 
   el('fly').onclick=start;
@@ -272,17 +271,27 @@ async function launch(B) {
       revision=f.Revision;keys.clear();
       if(f.Mode==='dek'){cameraSnap=true;el('photo-preview').hidden=true;}
     }
-    if(f.Slot!==ownSlot&&f.Mode==='vlucht')cameraSnap=true;
+    if(f.HomeX!==ownHomeX||f.HomeZ!==ownHomeZ)cameraSnap=true;
     ownSlot=f.Mode==='dek'?-1:f.Slot;
     ownHomeX=f.HomeX;ownHomeZ=f.HomeZ;
     canReset=f.CanReset;
     state=f.Mode;t=f.T;fault=f.Fault;
     p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,intervening:f.Intervening,alertIn:f.AlertIn,
+      ring:f.Ring,assisted:f.Assisted,
       pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw};
     el('size').value=String(f.N);
     latestPeers.splice(0,latestPeers.length,...f.Peers);
-    swarm(f.N-1-f.Peers.length);
-    if(f.Found.length!==found.size||f.Found.some(id=>!found.has(id)))showFound(f.Found);
+    swarm(f.N);
+    const roundChanged=f.Round!==round;
+    if(roundChanged){
+      round=f.Round;targets=peopleForRound(round);
+      if(round>1)say('Nieuwe oproep. Volg de rode bakens.');
+    }
+    roundAt=f.RoundAt;
+    if(roundChanged||f.Rescued!==rescued||f.Found.length!==found.size||f.Found.some(id=>!found.has(id))){
+      rescued=f.Rescued;
+      showFound(f.Found);
+    }
     el('multiplayer').textContent=(f.Peers.length+Number(ownSlot!==-1))+' / 8 piloten';
   }
   async function synchronize(){
@@ -362,15 +371,18 @@ async function launch(B) {
     }
     sea.mesh.thinInstanceBufferUpdated('matrix');
     sea.mesh.thinInstanceBufferUpdated('color');
-    const cols=Math.ceil(Math.sqrt(agents));
+    const humanPilots=[p,...latestPeers.map(peer=>({x:peer.X,y:peer.Y,z:peer.Z}))];
     for(let i=0;i<agents;i++){
-      const n=16*i, phase=i*2.4;
-      const x=((i%cols+.5)/cols-.5)*53+Math.cos(t*.32+phase)*.7;
-      const z=((Math.floor(i/cols)+.5)/cols-.5)*53+Math.sin(t*.32+phase)*.7;
-      matrices[n+12]=x;matrices[n+14]=z;
-      matrices[n+13]=terrainUnderDrone(x,z,t,.6)+hullDepth*.6+clearance+.8+.65*Math.sin(phase+t*.2);
+      const n=16*i;
+      civilianFlight(routes[i],t,humanPilots,wave,civilian);
+      matrices[n]=matrices[n+10]=Math.cos(civilian.yaw)*.6;
+      matrices[n+2]=-Math.sin(civilian.yaw)*.6;
+      matrices[n+8]=-matrices[n+2];
+      matrices[n+12]=civilian.x;matrices[n+13]=civilian.y;matrices[n+14]=civilian.z;
     }
     fleet.thinInstanceBufferUpdated('matrix');
+    coast.update(t,found,targets,roundAt);
+    visitors.update(t);
   }
 
   let started=false, lastRender=0;
@@ -380,8 +392,12 @@ async function launch(B) {
     const dt=lastRender?Math.min(.06,(now-lastRender)/1000):0;
     lastRender=now;
     if(!shared&&state!=='stil')t+=dt;
-    if(!shared&&state==='vlucht')advancePilot(p,flightInput(),dt,t);
-    if(!shared&&state==='terugkeer'&&returnToDeck(p,dt,t))state='geland';
+    if(!shared&&nextRound>0&&t>=nextRound){
+      round++;nextRound=0;roundAt=t;targets=peopleForRound(round);
+      showFound([]);say('Nieuwe oproep. Volg de rode bakens.');
+    }
+    if(!shared&&state==='vlucht')advancePilot(p,flightInput(),dt,t,targets);
+    if(!shared&&state==='terugkeer'&&returnToDeck(p,dt,t,targets))state='geland';
     pad.position.set(ownHomeX,wave(ownHomeX,ownHomeZ,t)+.25,ownHomeZ);
     if(state==='dek'){p.y=pad.position.y+.55;p.gap=.8;}
     scene.clearColor=fault==='regen'||fault==='wind'?storm:sky;
@@ -411,7 +427,13 @@ async function launch(B) {
     cameraSnap=false;
     updatePeers(blend);
     updateWorld();
-    for(const target of targets)target.root.position.set(target.x,surface(target.x,target.z,t),target.z);
+    const passed=p.ring||0;
+    if(passed!==gateIndex){
+      gateIndex=passed;
+      gates.forEach((gate,i)=>gate.material=i<passed?gateDone:i===passed?gateNext:gateInactive);
+      el('course-count').textContent='Bosparcours '+passed+'/'+gates.length;
+      if(passed===gates.length)say('Alle ringen gepasseerd. Het bosparcours is voltooid.');
+    }
 
     const ready=state==='vlucht'&&Boolean(photoTarget());
     el('alarm').classList.toggle('warn',warning);
@@ -419,7 +441,7 @@ async function launch(B) {
       geland:'Geland op je dek',onbekend:'Telemetrie weg · positie onbekend'};
     const flightLabel=p.intervening?'Hoogtebeveiliging grijpt in':p.alertIn>0
       ? 'Hoogtegrens over '+p.alertIn.toFixed(1).replace('.',',')+' s'
-      : p.warning?'Lage vrije hoogte':'Vrije vlucht';
+      : p.warning?'Lage vrije hoogte':p.assisted?'Boshulp actief':'Vrije vlucht';
     const label=shared&&!online?'Geen verbinding':labels[state]||flightLabel;
     if(el('alarm').textContent!==label)el('alarm').textContent=label;
     const meter=fault==='telemetrie'?'—':p.gap.toFixed(1).replace('.',',')+' m';
@@ -440,11 +462,13 @@ async function launch(B) {
 }
 
 window.addEventListener('load',()=>{
-  launch(window.BABYLON).catch(error=>{
+  try{
+    launch(window.BABYLON);
+  }catch(error){
     console.error(error);
     el('fly').disabled=true;
     el('sea-loading').textContent=window.BABYLON
       ? 'De reddingsmissie kon niet starten. Controleer WebGL en herlaad.'
       : 'Babylon.js kon niet laden. Controleer je internetverbinding en herlaad.';
-  });
+  }
 });

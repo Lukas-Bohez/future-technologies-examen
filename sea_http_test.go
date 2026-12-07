@@ -6,10 +6,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestZeeTweeHTTPClients(t *testing.T) {
-	host := httptest.NewServer((&room{state: newFlight(64), clients: make(map[chan []byte]bool)}).handler())
+	sea := newSea(time.Now())
+	host := httptest.NewServer((&room{sea: sea, state: newFlight(64), clients: make(map[chan []byte]bool)}).handler())
 	defer host.Close()
 	pilot := &http.Client{}
 	viewer := &http.Client{}
@@ -55,8 +57,11 @@ func TestZeeTweeHTTPClients(t *testing.T) {
 	if f := read(viewer, "testkijker"); f.Mode != "vlucht" || len(f.Peers) != 1 || f.Slot == f.Peers[0].Slot {
 		t.Fatal("beide spelers hebben een eigen drone", f)
 	}
-	command(pilot, `{"client":"testpiloot","action":"photo","target":"boei","revision":1}`, 200)
-	if f := read(viewer, "testkijker"); len(f.Found) != 1 || f.Found[0] != "boei" {
+	sea.Lock()
+	sea.pilots["testpiloot"].Y = 7
+	sea.Unlock()
+	command(pilot, `{"client":"testpiloot","action":"photo","target":1,"round":1,"revision":1}`, 200)
+	if f := read(viewer, "testkijker"); len(f.Found) != 1 || f.Found[0] != 1 || f.Rescued != 1 {
 		t.Fatal("foto ontbreekt bij tweede piloot", f)
 	}
 	// De toeschouwer loopt één revisie achter. Een reset die vóór de

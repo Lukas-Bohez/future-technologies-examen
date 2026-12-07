@@ -2,3 +2,4 @@
 #sea-loading:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;padding:2rem;text-align:center;font-weight:650}
 #multiplayer{font:650 .83rem ui-monospace,monospace}.caption{top:14px;right:14px;bottom:auto}#reticle:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:#fff;font:700 1.65rem ui-monospace,monospace;text-shadow:0 1px 4px #092e3f}#reticle.ready{color:#e4ff91}#photo-preview{margin:0 0 16px}#photo-image{display:block;width:min(320px,100%);height:auto;border-radius:6px}#photo-label{margin-top:5px}.exercise{max-width:none;margin-top:12px}
 .toolbar{max-width:none;margin-bottom:12px}
+.toolbar-settings{display:flex;align-items:center;gap:14px;flex-wrap:wrap}@media(max-width:600px){.caption{top:auto;bottom:12px}.toolbar{gap:7px}.toolbar button{padding:7px 9px}}

@@ -9,6 +9,7 @@ Getij simuleert een dronezwerm boven een voxelzee. Lukas werkt aan de Babylon-in
 - `ocean.html` en `src/sea.mjs` vormen de Babylon-demo. `src/sea-physics.mjs` berekent de golven en hoogtebeveiliging voor de solo-oefening.
 - `main.go` serveert de pagina's. `sea_room.go` beheert de gedeelde reddingsmissie en de toestellen van de spelers.
 - `index.html` en de oude link `bos.html` openen dezelfde 3D-reddingsmissie.
+- `src/coast.mjs` bepaalt het kustprofiel en de reddingslocaties. `npm run coast:data` schrijft het profiel uit voor Go. `src/civilians.mjs` stuurt de civiele drones en bezoekers in de browser.
 - `internal/telemetry/`, `drone_status.go` en `cmd/dronebench/` lezen meetgegevens voor de hardwareproef. [API en compatibiliteit](docs/hardware.md)
 - **Echte toestellen besturen:**
   - `internal/safety/` is de Go-versie van `src/flight-safety.mjs`, met dezelfde testgevallen.
