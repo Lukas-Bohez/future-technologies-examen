@@ -75,6 +75,8 @@ De end-to-end-test bouwt de Go-server, start hem met `-dji-token` en `-tello-arm
 
 ## Eerste vlucht
 
+De brug laat pas opstijgen met een gedetecteerd Flow deck v2 en actuele hoogte- en batterijmetingen. Valt de meetstroom weg terwijl de radio nog werkt, dan begint de brug lokaal te landen en blijft opstijgen geblokkeerd tot na herstart en controle. Gebruik voor een onbekende locatie eerst de tafelproef en controleer de vrije vlieg- en landingszone, de vlakke vloer en het licht. De Flow deck meet beweging ten opzichte van de vloer. Beide sensoren zijn afhankelijk van de ondergrond en lichtomstandigheden. [Bitcraze · Getting started with the Flow deck](https://www.bitcraze.io/documentation/tutorials/getting-started-with-flow-deck/) · [Bitcraze · Firmwareparameters](https://www.bitcraze.io/documentation/repository/crazyflie-firmware/master/api/params/)
+
 1. Batterij eruit terwijl je aan de drone werkt. Propellers en Flow deck controleren.
 2. Server zonder `-tello-arm` starten. Verbinden en de noodstoptest doen op de grond. In de log van de brug moet `emergency: ok` staan.
 3. Server opnieuw starten met `-tello-arm`, enkel in de afgebakende vliegzone, met iemand aan de spatiebalk of de noodstopknop.

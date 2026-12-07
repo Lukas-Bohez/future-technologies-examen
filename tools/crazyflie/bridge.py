@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import threading
 import time
@@ -298,6 +299,7 @@ class CrazyflieCraft:
     voor hover-setpoints). Nog niet getest op een echte Crazyflie: zie docs/crazyflie.md."""
 
     RATE_HZ = 20
+    TELEMETRY_TIMEOUT = .6
 
     def __init__(self, uri: str, log: Callable[[str], None] = print):
         import cflib.crtp  # pylint: disable=import-outside-toplevel
@@ -310,12 +312,21 @@ class CrazyflieCraft:
         self.lock = threading.Lock()
         self._vbat = None
         self._z = None
+        self._last_log_at = None
+        self._sensor_lockout = False
         self._link = True
         self.scf = SyncCrazyflie(uri, cf=Crazyflie(rw_cache="./cache"))
         self.scf.open_link()
         self.cf = self.scf.cf
         self.cf.connection_lost.add_callback(lambda *_: self._lost())
         self.cf.disconnected.add_callback(lambda *_: self._lost())
+        self.scf.wait_for_params()
+        try:
+            self._flow_deck_ready = int(self.cf.param.get_value("deck.bcFlow2")) != 0
+        except (KeyError, TypeError, ValueError):
+            self._flow_deck_ready = False
+        if not self._flow_deck_ready:
+            self.log("Flow deck v2 niet gedetecteerd: alleen tafelproef")
         logconf = LogConfig(name="getij", period_in_ms=100)
         logconf.add_variable("pm.vbat", "float")
         logconf.add_variable("stateEstimate.z", "float")
@@ -331,16 +342,25 @@ class CrazyflieCraft:
         threading.Thread(target=self._control_loop, daemon=True).start()
 
     def _lost(self) -> None:
-        self._link = False
+        with self.lock:
+            self._link = False
         self.log("Crazyradio-verbinding weg")
 
     def _on_log(self, _ts, data, _conf) -> None:
         with self.lock:
-            self._vbat = data.get("pm.vbat")
-            self._z = data.get("stateEstimate.z")
+            voltage, height = data.get("pm.vbat"), data.get("stateEstimate.z")
+            if voltage is None or height is None or not (math.isfinite(voltage) and math.isfinite(height)):
+                self._last_log_at = None
+                return
+            self._vbat, self._z = voltage, height
+            self._last_log_at = time.monotonic()
+
+    def _fresh_telemetry(self, now: float) -> bool:
+        return self._last_log_at is not None and now - self._last_log_at < self.TELEMETRY_TIMEOUT
 
     def connected(self) -> bool:
-        return self._link and self._vbat is not None
+        with self.lock:
+            return self._link and self._fresh_telemetry(time.monotonic())
 
     def battery(self) -> int:
         # Ruwe schatting voor een 1S LiPo: 3,3 V leeg, 4,1 V vol.
@@ -352,6 +372,10 @@ class CrazyflieCraft:
 
     def takeoff(self) -> None:
         with self.lock:
+            if not self._flow_deck_ready:
+                raise RuntimeError("opstijgen vereist een gedetecteerd Flow deck v2")
+            if self._sensor_lockout or not self._link or not self._fresh_telemetry(time.monotonic()):
+                raise RuntimeError("geen verse sensormetingen voor een veilige start")
             if self.mode != "grond":
                 raise RuntimeError("vliegt al")
             if hasattr(self.cf.platform, "send_arming_request"):
@@ -366,8 +390,8 @@ class CrazyflieCraft:
     def stop_motors(self) -> None:
         with self.lock:
             self.mode = "grond"
-        self.cf.commander.send_stop_setpoint()
-        self.cf.loc.send_emergency_stop()
+            self.cf.commander.send_stop_setpoint()
+            self.cf.loc.send_emergency_stop()
 
     def sticks(self, lr: int, fb: int, ud: int, yaw: int) -> None:
         with self.lock:
@@ -377,8 +401,15 @@ class CrazyflieCraft:
 
     def _control_loop(self) -> None:
         dt = 1 / self.RATE_HZ
-        while self._link:
+        while True:
             with self.lock:
+                if not self._link:
+                    return
+                now = time.monotonic()
+                if self.mode in ("opstijgen", "vlucht") and not self._fresh_telemetry(now):
+                    self.mode, self.stick = "landen", (0, 0, 0, 0)
+                    self._sensor_lockout = True
+                    self.log("sensormetingen verlopen: lokale landing gestart")
                 mode = self.mode
                 if mode == "opstijgen":
                     self.target_z = min(TAKEOFF_HEIGHT_M, self.target_z + .25 * dt)
@@ -387,7 +418,7 @@ class CrazyflieCraft:
                     setpoint = (0.0, 0.0, 0.0, self.target_z)
                 elif mode == "vlucht":
                     # Stick ouder dan 0,5 s: stilhangen (de server stuurt al rc 0 0 0 0 na 1 s).
-                    stick = self.stick if time.monotonic() - self.sticks_at < .5 else (0, 0, 0, 0)
+                    stick = self.stick if now - self.sticks_at < .5 else (0, 0, 0, 0)
                     setpoint = hover_setpoint(*stick, self.target_z, dt)
                     self.target_z = setpoint[3]
                 elif mode == "landen":
@@ -397,11 +428,11 @@ class CrazyflieCraft:
                         self.mode, setpoint = "grond", None
                 else:
                     setpoint = None
-            if setpoint is None:
-                if mode != "grond":
-                    self.cf.commander.send_stop_setpoint()
-            else:
-                self.cf.commander.send_hover_setpoint(*setpoint)
+                if setpoint is None:
+                    if mode != "grond":
+                        self.cf.commander.send_stop_setpoint()
+                else:
+                    self.cf.commander.send_hover_setpoint(*setpoint)
             time.sleep(dt)
 
 

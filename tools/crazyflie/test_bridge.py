@@ -14,8 +14,9 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest.mock import Mock, patch
 
-from bridge import CEILING_M, Bridge, SimCraft, hover_setpoint
+from bridge import CEILING_M, Bridge, CrazyflieCraft, SimCraft, hover_setpoint
 
 ROOT = Path(__file__).resolve().parents[2]
 TOKEN = "proef-token-0123456789abcdef"
@@ -80,6 +81,44 @@ class Commandos(unittest.TestCase):
         self.assertAlmostEqual(yawrate, 27)
         _, vy, _, _ = hover_setpoint(30, 0, 0, 0, 1, .05)
         self.assertLess(vy, 0, "stick rechts = naar rechts = negatieve y bij de Crazyflie")
+
+
+class EchteSensorvoorwaarden(unittest.TestCase):
+    def setUp(self):
+        craft = CrazyflieCraft.__new__(CrazyflieCraft)
+        craft.lock = threading.Lock()
+        craft.log = Mock()
+        craft.cf = Mock()
+        craft._link = True
+        craft._flow_deck_ready = False
+        craft._sensor_lockout = False
+        craft._last_log_at = None
+        craft.mode, craft.target_z = "grond", 0.0
+        self.craft = craft
+
+    def test_requires_deck_and_recent_telemetry_before_arming(self):
+        with self.assertRaisesRegex(RuntimeError, "Flow deck"):
+            self.craft.takeoff()
+        self.craft._flow_deck_ready = True
+        with self.assertRaisesRegex(RuntimeError, "verse sensormetingen"):
+            self.craft.takeoff()
+        self.craft.cf.platform.send_arming_request.assert_not_called()
+        self.craft._on_log(0, {"pm.vbat": 4.0, "stateEstimate.z": float("nan")}, None)
+        self.assertFalse(self.craft.connected())
+        self.craft._on_log(0, {"pm.vbat": 4.0, "stateEstimate.z": 0.0}, None)
+        self.assertTrue(self.craft.connected())
+
+    def test_stale_sensor_stream_starts_local_descent_without_resuming(self):
+        self.craft.mode, self.craft.target_z = "vlucht", .8
+        self.craft._last_log_at = time.monotonic() - 3
+        with patch("bridge.time.sleep", side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                self.craft._control_loop()
+        self.assertEqual(self.craft.mode, "landen")
+        self.assertTrue(self.craft._sensor_lockout)
+        args, _ = self.craft.cf.commander.send_hover_setpoint.call_args
+        self.assertEqual(args[:3], (0., 0., 0.))
+        self.assertLess(args[3], .8)
 
 
 def free_port():
