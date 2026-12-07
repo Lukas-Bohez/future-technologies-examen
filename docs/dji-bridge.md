@@ -16,7 +16,7 @@ De server gebruikt voor de DJI dezelfde piloot als voor de Tello (`internal/tell
 | Onderdeel | Stand |
 |---|---|
 | Server-kant | Gebouwd en getest met een nep-app (`dji_bridge_test.go`). |
-| Android-app | MSDK-koppeling staat open. De Go-referentie (`internal/djiapp`) oefent protocol, deadlines en lokale landing met een gesimuleerde Mini. |
+| Android-app | Niet nodig voor de hackathon: de examendrone is een Crazyflie 2.1 ([crazyflie.md](crazyflie.md)). Voor een DJI Mini staat de MSDK-koppeling nog open. De Go-referentie (`internal/djiapp`) oefent protocol, deadlines en lokale landing met een gesimuleerde Mini. |
 | Proef met een echte Mini | Nog niet gebeurd. |
 
 ## Starten
