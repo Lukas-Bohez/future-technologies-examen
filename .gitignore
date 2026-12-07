@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build-output
+dist/
+build/
+
+# Geheimen: NOOIT committen
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Inlever-zips
+*.zip
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
