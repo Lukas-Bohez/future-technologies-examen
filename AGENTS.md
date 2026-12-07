@@ -28,12 +28,15 @@ Getij simuleert een dronezwerm boven een voxelzee. Lukas werkt aan de Babylon-in
 ```bash
 npm test
 go test -timeout 30s ./...
+python -m unittest discover tools/crazyflie
 go run .
 
 cd hardware        # aparte Go-module, valt niet onder go test ./... in de root
 go test ./...      # golfwacht-logica en brug, zonder hardware
 tinygo flash -target ./esp32-golfwacht.json ./firmware   # flasht via esptool
 ```
+
+GitHub Actions (`.github/workflows/test.yml`) draait al deze tests bij elke push naar `dev`.
 
 ## Regels
 
