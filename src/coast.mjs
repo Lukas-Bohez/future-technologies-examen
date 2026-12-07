@@ -7,20 +7,39 @@
 //
 // sea.mjs tekent de kust. sea-camera.mjs controleert wat de cockpit ziet.
 // sea-physics.mjs bewaakt de ruimte rond het toestel.
+import {DEFAULT_WORLD_SEED,isStarterFeature,proceduralCellHeight,proceduralFeaturesNear,proceduralSolids} from './procedural-world.mjs';
 
 export const SHORE_Z = 38;
 const LAND_TILE = 2;
 const LAND = { minX: -38, maxX: 38, minZ: SHORE_Z, maxZ: 76 };
 export const COAST_BOUNDS = { minX: LAND.minX, maxX: LAND.maxX, minZ: -36, maxZ: LAND.maxZ };
 export const COAST_CEILING = 26;
-export const RADIO = Object.freeze({x:0,z:20,range:59});
+export const RADIO = Object.freeze({x:0,z:20,range:320});
+let radioPosition={x:RADIO.x,z:RADIO.z};
+let worldSeed=DEFAULT_WORLD_SEED;
+const generatedSolids=new Map();
+
+export function setWorldSeed(seed){
+  worldSeed=seed>>>0;
+  generatedSolids.clear();
+}
+
+export function currentWorldSeed(){
+  return worldSeed;
+}
+
+export function setRadioPosition(x,z){
+  if(Number.isFinite(x)&&Number.isFinite(z))radioPosition={x,z};
+}
+
+export function currentRadioPosition(){
+  return radioPosition;
+}
 
 export function limitFlight(x,z){
-  const bx=Math.max(COAST_BOUNDS.minX,Math.min(COAST_BOUNDS.maxX,x));
-  const bz=Math.max(COAST_BOUNDS.minZ,Math.min(COAST_BOUNDS.maxZ,z));
-  const distance=Math.hypot(bx-RADIO.x,bz-RADIO.z);
+  const distance=Math.hypot(x-radioPosition.x,z-radioPosition.z);
   const scale=Math.min(1,RADIO.range/Math.max(distance,.001));
-  return {x:RADIO.x+(bx-RADIO.x)*scale,z:RADIO.z+(bz-RADIO.z)*scale,limited:bx!==x||bz!==z||scale<1};
+  return {x:radioPosition.x+(x-radioPosition.x)*scale,z:radioPosition.z+(z-radioPosition.z)*scale,limited:scale<1};
 }
 export const LIGHTHOUSE = { x: -30, z: 42, height: 15 };
 /** Open plek in het bos waar een wandelaar verdwaald is. */
@@ -57,8 +76,13 @@ const ROCKS = { minX: -38, maxX: -22, minZ: SHORE_Z, maxZ: 48 };
 const inBox = (b, x, z) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
 
 /** Bovenkant van de grond (zand, gras, rots) op (x, z), of -Infinity boven zee. */
+export function isStarterTile(x,z){
+  return x>=COAST_BOUNDS.minX-1&&x<COAST_BOUNDS.maxX+1&&z>=COAST_BOUNDS.minZ-1&&z<COAST_BOUNDS.maxZ+1;
+}
+
 export function coastHeight(x, z) {
-  if (z < SHORE_Z - LAND_TILE / 2 || x < LAND.minX - 1 || x > LAND.maxX + 1 || z > LAND.maxZ + 1) return -Infinity;
+  if(!isStarterTile(x,z))return proceduralCellHeight(x,z,worldSeed);
+  if(z<SHORE_Z-LAND_TILE/2)return -Infinity;
   const u = Math.round(x / LAND_TILE) * LAND_TILE, v = Math.round(z / LAND_TILE) * LAND_TILE;
   const d = v - SHORE_Z;
   let h;
@@ -75,6 +99,21 @@ function surfaceKind(x, z) {
   if (d < 10) return 'zand';
   if (d < 16) return 'duin';
   return 'gras';
+}
+
+function generatedFeaturesNear(x,z){
+  const key=Math.floor(x/32)+','+Math.floor(z/32);
+  let solids=generatedSolids.get(key);
+  if(!solids){
+    solids=proceduralFeaturesNear(x,z,worldSeed).flatMap(feature=>{
+      if(isStarterFeature(feature))return [];
+      const ground=proceduralCellHeight(feature.x,feature.z,worldSeed);
+      return Number.isFinite(ground)?proceduralSolids(feature,ground):[];
+    });
+    if(generatedSolids.size>=512)generatedSolids.clear();
+    generatedSolids.set(key,solids);
+  }
+  return solids;
 }
 
 // Bomen op een vast raster met wat verschuiving, niet bij de vuurtoren of het pad naar het strand.
@@ -110,15 +149,24 @@ export const FLIGHT_SOLIDS=[...caveSolids,...TREES.flatMap(tree=>{
   top:coastHeight(LIGHTHOUSE.x,LIGHTHOUSE.z)+LIGHTHOUSE.height+2.6,hx:2.2,hz:2.2}];
 
 export function flightBlocked(x,y,z){
-  if(z<SHORE_Z-3)return false;
-  return FLIGHT_SOLIDS.some(s=>Math.abs(x-s.x)<s.hx+.85&&Math.abs(z-s.z)<s.hz+.85&&y>s.bottom-.48&&y<s.top+.55);
+  if(terrainGround(x,z,.85)>y-.48)return true;
+  if(z>=SHORE_Z-3&&FLIGHT_SOLIDS.some(s=>Math.abs(x-s.x)<s.hx+.85&&Math.abs(z-s.z)<s.hz+.85&&y>s.bottom-.48&&y<s.top+.55))return true;
+  return generatedFeaturesNear(x,z).some(s=>Math.abs(x-s.x)<s.hx+.85&&Math.abs(z-s.z)<s.hz+.85&&y>s.bottom-.48&&y<s.top+.55);
+}
+
+function terrainGround(x,z,radius){
+  let height=-Infinity;
+  const offsets=[-radius,0,radius];
+  for(const dx of offsets)for(const dz of offsets)height=Math.max(height,coastHeight(x+dx,z+dz));
+  return height;
 }
 
 export function flightGround(x,z,y,radius=1.24){
-  if(z+radius<SHORE_Z-1)return -Infinity;
-  let height=-Infinity;
-  for(const dx of [-radius,0,radius])for(const dz of [-radius,0,radius])height=Math.max(height,coastHeight(x+dx,z+dz));
+  let height=terrainGround(x,z,radius);
   for(const s of FLIGHT_SOLIDS){
+    if(s.top<=y+.15&&Math.abs(x-s.x)<=s.hx+radius&&Math.abs(z-s.z)<=s.hz+radius)height=Math.max(height,s.top);
+  }
+  for(const s of generatedFeaturesNear(x,z)){
     if(s.top<=y+.15&&Math.abs(x-s.x)<=s.hx+radius&&Math.abs(z-s.z)<=s.hz+radius)height=Math.max(height,s.top);
   }
   return height;
@@ -131,6 +179,9 @@ export function obstacleTop(x, z) {
     if (Math.abs(x - t.x) <= 2.1 && Math.abs(z - t.z) <= 2.1) top = Math.max(top, coastHeight(t.x, t.z) + t.trunk + t.crown);
   }
   for(const solid of caveSolids)if(Math.abs(x-solid.x)<=solid.hx&&Math.abs(z-solid.z)<=solid.hz)top=Math.max(top,solid.top);
+  for(const s of generatedFeaturesNear(x,z)){
+    if(Math.abs(x-s.x)<=s.hx&&Math.abs(z-s.z)<=s.hz)top=Math.max(top,s.top);
+  }
   if (Math.abs(x - LIGHTHOUSE.x) <= 2.6 && Math.abs(z - LIGHTHOUSE.z) <= 2.6) {
     top = Math.max(top, coastHeight(LIGHTHOUSE.x, LIGHTHOUSE.z) + LIGHTHOUSE.height + 2);
   }
@@ -139,10 +190,7 @@ export function obstacleTop(x, z) {
 
 /** Hoogste obstakel onder de hele quad (zelfde straal als waterUnderDrone in sea-physics). */
 export function landUnderDrone(x, z, radius = 1.24) {
-  if (z + radius < SHORE_Z - 1) return -Infinity;
-  let top = -Infinity;
-  for (const dx of [-radius, 0, radius]) for (const dz of [-radius, 0, radius]) top = Math.max(top, obstacleTop(x + dx, z + dz));
-  return top;
+  return flightGround(x,z,Infinity,radius);
 }
 
 /**
@@ -176,6 +224,7 @@ export function personTop(p, t, wave) {
 }
 
 export function needsHelp(p, t, roundAt) {
+  if(Number.isFinite(p.availableAt))return t>=p.availableAt;
   return t-roundAt >= (p.id-1)*3;
 }
 

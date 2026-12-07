@@ -192,6 +192,22 @@ func TestZeeTerugkeerOntwijktObstakelsZonderHandmatigeInvoer(t *testing.T) {
 		}
 	}
 }
+
+func TestGedeeldeHoepelWerktInBeideRichtingen(t *testing.T) {
+	ring := seaObjectiveRing{X: 10, Y: 6, Z: 20, Radius: 2.1, Yaw: math.Pi / 2}
+	left, right := seaPose{X: 9, Y: 6, Z: 20}, seaPose{X: 11, Y: 6, Z: 20}
+	if !ring.crossed(left, right) || !ring.crossed(right, left) {
+		t.Fatal("beide passages door het midden moeten tellen")
+	}
+	if ring.crossed(seaPose{X: 10, Y: 6, Z: 20}, right) || ring.crossed(right, seaPose{X: 12, Y: 6, Z: 20}) {
+		t.Fatal("vertrek vanuit het ringvlak en vliegen aan dezelfde kant tellen niet")
+	}
+	left.Y, right.Y = 10, 10
+	if ring.crossed(left, right) || ring.crossed(right, left) {
+		t.Fatal("van beide kanten moet de drone door de opening vliegen")
+	}
+}
+
 func TestGedeeldeZeeStuurtVolgensDeNeusrichting(t *testing.T) {
 	now := time.Now()
 	s := newSea(now)
@@ -261,18 +277,17 @@ func TestZeeWaarschuwtVoordatDeDroneWordtBegrensd(t *testing.T) {
 	}
 }
 
-func TestReddingsmissieLooptDoor(t *testing.T) {
+func TestReddingsdoelenEnHoepelsWordenDirectVervangen(t *testing.T) {
 	now := time.Now()
 	s := newSea(now)
-	s.rescued = len(s.people)
-	for _, target := range s.people {
-		s.found[target.ID] = true
+	first, firstRing := s.people[0], s.rings[0]
+	if !s.replaceTarget(first.ID, first.X, first.Z) || len(s.people) != activeObjectives ||
+		s.people[0].Serial == first.Serial || s.people[0].ID != first.ID || s.rescued != 1 {
+		t.Fatalf("reddingsdoel werd niet direct vervangen: %+v", s.people[0])
 	}
-	first := s.people[0]
-	s.next = .25
-	s.advance(now.Add(300 * time.Millisecond))
-	if s.round != 2 || s.people[0] == first || len(s.found) != 0 || s.rescued != len(s.people) {
-		t.Fatalf("nieuwe oproep ontbreekt: ronde %d, gered %d", s.round, s.rescued)
+	if !s.replaceRing(firstRing.ID, firstRing.X, firstRing.Z) || len(s.rings) != activeObjectives ||
+		s.rings[0].ID != firstRing.ID || s.ringsCollected != 1 {
+		t.Fatalf("hoepel werd niet direct vervangen: %+v", s.rings[0])
 	}
 }
 
@@ -297,9 +312,93 @@ func TestGedeeldeGrotEnZendergrens(t *testing.T) {
 	if p.Z <= 71 || p.Ring < 4 {
 		t.Fatalf("grot niet doorgevlogen: %+v", p.seaPlayer)
 	}
-	x, z, limited := seaCoast.limitFlight(80, 90)
+	x, z, limited := seaCoast.limitFlight(400, 400)
 	if !limited || math.Hypot(x-seaCoast.Radio.X, z-seaCoast.Radio.Z) > seaCoast.Radio.Range+1e-8 {
 		t.Fatal("zendergrens ontbreekt")
+	}
+}
+
+func TestFrameDeeltWereldseedMetAllePiloten(t *testing.T) {
+	s := newSea(time.Now())
+	frame := s.frame("piloot01", time.Now())
+	if frame.Seed != s.seed || frame.Seed == 0 {
+		t.Fatalf("wereldseed ontbreekt in de gedeelde staat: frame=%d room=%d", frame.Seed, s.seed)
+	}
+	if len(frame.Targets) != activeObjectives || len(frame.Rings) != activeObjectives {
+		t.Fatalf("actieve gedeelde doelen ontbreken: %d reddingen, %d hoepels", len(frame.Targets), len(frame.Rings))
+	}
+}
+
+func TestWereldEnDoelenBlijvenDeterministischEnBinnenChunklimiet(t *testing.T) {
+	first, second := newSea(time.Now()), newSea(time.Now().Add(time.Hour))
+	if first.seed != defaultWorldSeed || first.seed != second.seed ||
+		len(first.people) != activeObjectives || len(first.rings) != activeObjectives {
+		t.Fatal("de wereldseed of het vaste aantal actieve doelen is gewijzigd")
+	}
+	counts := make(map[[2]int]int)
+	add := func(x, z float64) {
+		key := [2]int{int(math.Floor(x / objectiveChunkSize)), int(math.Floor(z / objectiveChunkSize))}
+		counts[key]++
+	}
+	for i, target := range first.people {
+		if target != second.people[i] {
+			t.Fatalf("reddingsdoel %d verschilt bij dezelfde seed", target.ID)
+		}
+		add(target.X, target.Z)
+	}
+	for i, ring := range first.rings {
+		if ring != second.rings[i] {
+			t.Fatalf("hoepel %d verschilt bij dezelfde seed", ring.ID)
+		}
+		add(ring.X, ring.Z)
+	}
+	for chunk, count := range counts {
+		if count > objectiveChunkLimit {
+			t.Fatalf("te veel doelen in chunk %v: %d", chunk, count)
+		}
+	}
+}
+
+func TestZenderVerplaatsenDeeltNieuwBereik(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	if !s.takeoff("piloot01", now) || !s.takeoff("piloot02", now) {
+		t.Fatal("opstijgen geweigerd")
+	}
+	pilot := s.pilots["piloot01"]
+	pilot.X, pilot.Z = 300, 20
+	if !s.apply(seaCommand{Action: "relocate", Client: "piloot01", Revision: s.revision}, now) {
+		t.Fatal("zender verplaatsen geweigerd")
+	}
+	if s.radioX != pilot.X || s.radioZ != pilot.Z || s.pilots["piloot02"].radioX != s.radioX ||
+		s.pilots["piloot02"].radioZ != s.radioZ {
+		t.Fatal("nieuwe zenderpositie is niet gedeeld")
+	}
+	x, z, limited := pilot.limitFlight(s.radioX+350, s.radioZ)
+	if !limited || math.Hypot(x-s.radioX, z-s.radioZ) > seaCoast.Radio.Range+1e-8 {
+		t.Fatal("verplaatst zenderbereik wordt niet toegepast")
+	}
+	if frame := s.frame("piloot02", now); frame.RadioX != s.radioX || frame.RadioZ != s.radioZ {
+		t.Fatal("frame deelt de nieuwe zenderpositie niet")
+	}
+}
+
+func TestZenderVerplaatsenHoudtDekkenEnActievePilotenBinnenBereik(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	if !s.takeoff("piloot01", now) || !s.takeoff("piloot02", now) {
+		t.Fatal("opstijgen geweigerd")
+	}
+	command := seaCommand{Action: "relocate", Client: "piloot01", Revision: s.revision}
+	pilot, other := s.pilots["piloot01"], s.pilots["piloot02"]
+	pilot.X, pilot.Z = 315, 20
+	if s.apply(command, now) || s.radioX != seaCoast.Radio.X || s.radioZ != seaCoast.Radio.Z {
+		t.Fatal("verplaatsing laat een startdek buiten bereik")
+	}
+	pilot.X, pilot.Z, other.X, other.Z = 300, 20, -40, 20
+	other.Mode = "terugkeer"
+	if s.apply(command, now) || other.radioX != seaCoast.Radio.X || other.radioZ != seaCoast.Radio.Z {
+		t.Fatal("verplaatsing laat een terugkerende drone buiten bereik")
 	}
 }
 

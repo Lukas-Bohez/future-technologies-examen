@@ -7,10 +7,13 @@ import (
 )
 
 type seaTarget struct {
-	ID      int
-	X, Z    float64
-	Top     float64
-	Swimmer bool
+	ID          int
+	Serial      uint32
+	X, Z        float64
+	Top         float64
+	Swimmer     bool
+	Kind        string
+	AvailableAt float64
 }
 
 func (p seaTarget) head(t float64, weather seaWeather) float64 {
@@ -37,13 +40,7 @@ type seaCoastLayout struct {
 type seaRing struct{ X, Y, Z, Radius float64 }
 
 func (r seaRing) crossed(previous, current seaPose) bool {
-	if previous.Z >= r.Z || current.Z < r.Z {
-		return false
-	}
-	fraction := (r.Z - previous.Z) / (current.Z - previous.Z)
-	x := previous.X + (current.X-previous.X)*fraction
-	y := previous.Y + (current.Y-previous.Y)*fraction
-	return math.Hypot(x-r.X, y-r.Y) <= r.Radius-.55
+	return (seaObjectiveRing{X: r.X, Y: r.Y, Z: r.Z, Radius: r.Radius}).crossed(previous, current)
 }
 
 var seaCoast = func() seaCoastLayout {
@@ -59,30 +56,55 @@ var seaCoast = func() seaCoastLayout {
 }()
 
 func (c seaCoastLayout) limitFlight(x, z float64) (float64, float64, bool) {
-	bx := math.Max(c.Bounds.MinX, math.Min(c.Bounds.MaxX, x))
-	bz := math.Max(c.Bounds.MinZ, math.Min(c.Bounds.MaxZ, z))
-	dx, dz := bx-c.Radio.X, bz-c.Radio.Z
-	scale := math.Min(1, c.Radio.Range/math.Max(math.Hypot(dx, dz), .001))
-	return c.Radio.X + dx*scale, c.Radio.Z + dz*scale, bx != x || bz != z || scale < 1
+	return c.limitFlightFrom(x, z, c.Radio.X, c.Radio.Z)
 }
 
-func (c seaCoastLayout) ground(x, z float64) float64 {
+func (c seaCoastLayout) limitFlightFrom(x, z, radioX, radioZ float64) (float64, float64, bool) {
+	dx, dz := x-radioX, z-radioZ
+	scale := math.Min(1, c.Radio.Range/math.Max(math.Hypot(dx, dz), .001))
+	return radioX + dx*scale, radioZ + dz*scale, scale < 1
+}
+
+func worldSeedOrDefault(seed []uint32) uint32 {
+	if len(seed) > 0 {
+		return seed[0]
+	}
+	return defaultWorldSeed
+}
+
+func (c seaCoastLayout) ground(x, z float64, seed ...uint32) float64 {
+	if x < c.Bounds.MinX-1 || x >= c.Bounds.MaxX+1 || z < c.Bounds.MinZ-1 || z >= c.Bounds.MaxZ+1 {
+		return proceduralCellHeight(x, z, worldSeedOrDefault(seed))
+	}
+	if z < c.Shore-c.Tile/2 {
+		return math.Inf(-1)
+	}
 	ix := int(math.Floor((x-c.Bounds.MinX)/c.Tile + .5))
 	iz := int(math.Floor((z-c.Shore)/c.Tile + .5))
 	width := int((c.Bounds.MaxX-c.Bounds.MinX)/c.Tile) + 1
 	if ix < 0 || ix >= width || iz < 0 || iz >= len(c.Heights)/width {
-		return math.Inf(-1)
+		return proceduralCellHeight(x, z, worldSeedOrDefault(seed))
 	}
 	return c.Heights[iz*width+ix]
 }
 
-func (c seaCoastLayout) blocked(x, y, z float64) bool {
-	if z < c.Shore-3 {
-		return false
+func (c seaCoastLayout) blocked(x, y, z float64, seed ...uint32) bool {
+	if c.terrainGround(x, z, .85, seed...) > y-.48 {
+		return true
 	}
-	for _, solid := range c.Solids {
-		if math.Abs(x-solid.X) < solid.HX+.85 && math.Abs(z-solid.Z) < solid.HZ+.85 && y > solid.Bottom-.48 && y < solid.Top+.55 {
-			return true
+	if z >= c.Shore-3 {
+		for _, solid := range c.Solids {
+			if math.Abs(x-solid.X) < solid.HX+.85 && math.Abs(z-solid.Z) < solid.HZ+.85 && y > solid.Bottom-.48 && y < solid.Top+.55 {
+				return true
+			}
+		}
+	}
+	worldSeed := worldSeedOrDefault(seed)
+	for _, feature := range proceduralFeaturesNear(x, z, worldSeed) {
+		for _, solid := range feature.solids(worldSeed) {
+			if math.Abs(x-solid.X) < solid.Half+.85 && math.Abs(z-solid.Z) < solid.Half+.85 && y > solid.Bottom-.48 && y < solid.Top+.55 {
+				return true
+			}
 		}
 	}
 	return false
@@ -100,7 +122,7 @@ const (
 // nearest is de kleinste afstand van de drone tot de grond, een boom of een
 // rotswand, in elke richting: wat een parkeersensor meet. Boven open zee en
 // verder dan nabijBereik geeft ze nabijBereik. De golven zitten al in Gap.
-func (c seaCoastLayout) nearest(x, y, z float64) float64 {
+func (c seaCoastLayout) nearest(x, y, z float64, seed ...uint32) float64 {
 	best := nabijBereik
 	box := func(minX, maxX, minZ, maxZ, bottom, top float64) {
 		dx := math.Max(0, math.Max(minX-droneOpzij-x, x-maxX-droneOpzij))
@@ -109,27 +131,31 @@ func (c seaCoastLayout) nearest(x, y, z float64) float64 {
 		best = math.Min(best, math.Sqrt(dx*dx+dy*dy+dz*dz))
 	}
 	r := nabijBereik + droneOpzij + c.Tile/2
-	if z+r >= c.Shore-c.Tile/2 {
-		for u := x - r; u <= x+r; u += c.Tile {
-			for v := z - r; v <= z+r; v += c.Tile {
-				h := c.ground(u, v)
-				if math.IsInf(h, -1) {
-					continue
-				}
-				// Middelpunt van de tegel waar (u, v) in valt, zoals ground rekent.
-				cx := c.Bounds.MinX + math.Floor((u-c.Bounds.MinX)/c.Tile+.5)*c.Tile
-				cz := c.Shore + math.Floor((v-c.Shore)/c.Tile+.5)*c.Tile
-				box(cx-c.Tile/2, cx+c.Tile/2, cz-c.Tile/2, cz+c.Tile/2, math.Inf(-1), h)
+	for u := x - r; u <= x+r; u += c.Tile {
+		for v := z - r; v <= z+r; v += c.Tile {
+			h := c.ground(u, v, seed...)
+			if math.IsInf(h, -1) {
+				continue
 			}
+			// Middelpunt van de tegel waar (u, v) in valt, zoals ground rekent.
+			cx := c.Bounds.MinX + math.Floor((u-c.Bounds.MinX)/c.Tile+.5)*c.Tile
+			cz := c.Shore + math.Floor((v-c.Shore)/c.Tile+.5)*c.Tile
+			box(cx-c.Tile/2, cx+c.Tile/2, cz-c.Tile/2, cz+c.Tile/2, math.Inf(-1), h)
 		}
 	}
 	for _, s := range c.Solids {
 		box(s.X-s.HX, s.X+s.HX, s.Z-s.HZ, s.Z+s.HZ, s.Bottom, s.Top)
 	}
+	worldSeed := worldSeedOrDefault(seed)
+	for _, feature := range proceduralFeaturesNear(x, z, worldSeed) {
+		for _, solid := range feature.solids(worldSeed) {
+			box(solid.X-solid.Half, solid.X+solid.Half, solid.Z-solid.Half, solid.Z+solid.Half, solid.Bottom, solid.Top)
+		}
+	}
 	return best
 }
 
-func (c seaCoastLayout) peopleForRound(round int) []seaTarget {
+func (c seaCoastLayout) peopleForRound(round int, seed ...uint32) []seaTarget {
 	if round == 1 {
 		return c.People
 	}
@@ -138,7 +164,7 @@ func (c seaCoastLayout) peopleForRound(round int) []seaTarget {
 		x := p.X + float64((round+3*p.ID)%5-2)
 		z := p.Z + float64((round/5+2*p.ID)%7-3)*.65
 		if !p.Swimmer {
-			p.Top += c.ground(x, z) - c.ground(p.X, p.Z)
+			p.Top += c.ground(x, z, seed...) - c.ground(p.X, p.Z, seed...)
 		}
 		p.X, p.Z = x, z
 		people[i] = p
@@ -146,17 +172,30 @@ func (c seaCoastLayout) peopleForRound(round int) []seaTarget {
 	return people
 }
 
-func (c seaCoastLayout) landFloor(x, y, z, radius float64) float64 {
+func (c seaCoastLayout) terrainGround(x, z, radius float64, seed ...uint32) float64 {
 	top := math.Inf(-1)
-	if z+radius >= c.Shore-c.Tile/2 {
-		offsets := [3]float64{-radius, 0, radius}
-		for _, dx := range offsets {
-			for _, dz := range offsets {
-				top = math.Max(top, c.ground(x+dx, z+dz))
-			}
+	offsets := [3]float64{-radius, 0, radius}
+	for _, dx := range offsets {
+		for _, dz := range offsets {
+			top = math.Max(top, c.ground(x+dx, z+dz, seed...))
 		}
+	}
+	return top
+}
+
+func (c seaCoastLayout) landFloor(x, y, z, radius float64, seed ...uint32) float64 {
+	top := c.terrainGround(x, z, radius, seed...)
+	if z+radius >= c.Shore-c.Tile/2 {
 		for _, solid := range c.Solids {
 			if solid.Top <= y+.15 && math.Abs(x-solid.X) <= solid.HX+radius && math.Abs(z-solid.Z) <= solid.HZ+radius {
+				top = math.Max(top, solid.Top)
+			}
+		}
+	}
+	worldSeed := worldSeedOrDefault(seed)
+	for _, feature := range proceduralFeaturesNear(x, z, worldSeed) {
+		for _, solid := range feature.solids(worldSeed) {
+			if solid.Top <= y+.15 && math.Abs(x-solid.X) <= solid.Half+radius && math.Abs(z-solid.Z) <= solid.Half+radius {
 				top = math.Max(top, solid.Top)
 			}
 		}
@@ -164,8 +203,8 @@ func (c seaCoastLayout) landFloor(x, y, z, radius float64) float64 {
 	return top
 }
 
-func (c seaCoastLayout) floor(x, y, z, t, radius float64, people []seaTarget, weather seaWeather) float64 {
-	top := c.landFloor(x, y, z, radius)
+func (c seaCoastLayout) personFloor(x, z, t float64, people []seaTarget, weather seaWeather) float64 {
+	top := math.Inf(-1)
 	for _, p := range people {
 		if math.Hypot(p.X-x, p.Z-z) < c.Safety.Radius {
 			top = math.Max(top, p.head(t, weather)+c.Safety.Margin)

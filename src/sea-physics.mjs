@@ -1,4 +1,4 @@
-import {COAST_CEILING,PEOPLE,SHORE_Z,coastHeight,flightBlocked,flightGround,forestCourse,landUnderDrone,limitFlight,personFloor,personTop} from './coast.mjs';
+import {COAST_CEILING,PEOPLE,coastHeight,flightBlocked,flightGround,forestCourse,landUnderDrone,limitFlight,personFloor,personTop} from './coast.mjs';
 import {weatherStrength} from './sea-weather.mjs';
 import {cockpitScore} from './sea-camera.mjs';
 import {avoidHazards} from './hazards.mjs';
@@ -95,10 +95,16 @@ export function clearanceForecast(p,t,people,waveAt=wave) {
 }
 
 export function crossedRing(ring,previous,p) {
-  if(!ring||previous.z>=ring.z||p.z<ring.z)return false;
-  const fraction=(ring.z-previous.z)/(p.z-previous.z);
-  const x=previous.x+(p.x-previous.x)*fraction, y=previous.y+(p.y-previous.y)*fraction;
-  return Math.hypot(x-ring.x,y-ring.y)<=ring.radius-.55;
+  if(!ring)return false;
+  const yaw=ring.yaw||0,nx=Math.sin(yaw),nz=Math.cos(yaw);
+  const before=(previous.x-ring.x)*nx+(previous.z-ring.z)*nz;
+  const after=(p.x-ring.x)*nx+(p.z-ring.z)*nz;
+  if(before===0||before*after>0)return false;
+  const fraction=-before/(after-before);
+  const x=previous.x+(p.x-previous.x)*fraction;
+  const y=previous.y+(p.y-previous.y)*fraction;
+  const z=previous.z+(p.z-previous.z)*fraction;
+  return Math.hypot(Math.hypot(x-ring.x,z-ring.z),y-ring.y)<=ring.radius-.55;
 }
 
 function assistForest(p,input,weight,ring){
@@ -109,7 +115,7 @@ function assistForest(p,input,weight,ring){
     if(!input.y)p.vy+=clamp((ring.y-p.y)*.85,-3,3)*weight;
     p.assisted=true;
   }
-  if(p.z<SHORE_Z-6||Math.hypot(p.vx,p.vz)<.5)return;
+  if(Math.hypot(p.vx,p.vz)<.5)return;
   const forwardZ=p.z+p.vz*.65, forwardX=p.x+p.vx*.65;
   if(!flightBlocked(forwardX,p.y,forwardZ))return;
   p.vx*=.55;p.vz*=.55;

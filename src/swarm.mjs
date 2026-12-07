@@ -5,7 +5,7 @@
 //
 // Rekentijd: een ruimterooster voor de buren en een vooraf berekende hoogtekaart van alle
 // obstakels, zodat 1.000 drones per beeld maar enkele duizenden afstanden kosten.
-import {COAST_CEILING,SHORE_Z,landUnderDrone,limitFlight} from './coast.mjs';
+import {COAST_CEILING,SHORE_Z,currentWorldSeed,landUnderDrone,limitFlight} from './coast.mjs';
 import {BALLOON,BIRD,DRONE_RADIUS,HAZARD_MARGIN,mix} from './hazards.mjs';
 
 export const SWARM = Object.freeze({
@@ -16,6 +16,8 @@ export const SWARM = Object.freeze({
 // Hoogste obstakel per vierkante meter boven land, met de straal van een drone erbij.
 const GRID = {minX: -40, maxX: 40, minZ: SHORE_Z - 2, maxZ: 78, step: 1};
 let tops = null;
+let terrainSeed;
+const extraTops = new Map();
 function obstacleGrid() {
   if (tops) return tops;
   const w = (GRID.maxX - GRID.minX) / GRID.step + 1, h = (GRID.maxZ - GRID.minZ) / GRID.step + 1;
@@ -28,7 +30,21 @@ function obstacleGrid() {
 }
 /** Hoogste vaste obstakel onder een drone op (x, z); -Infinity boven open zee. */
 export function obstacleBelow(x, z) {
-  if (z < GRID.minZ || z > GRID.maxZ || x < GRID.minX || x > GRID.maxX) return -Infinity;
+  const seed = currentWorldSeed();
+  if (seed !== terrainSeed) {
+    terrainSeed = seed;
+    tops = null;
+    extraTops.clear();
+  }
+  if (z < GRID.minZ || z > GRID.maxZ || x < GRID.minX || x > GRID.maxX) {
+    const u = Math.round(x), v = Math.round(z);
+    const key = u + ',' + v;
+    if (!extraTops.has(key)) {
+      if (extraTops.size >= 16000) extraTops.clear();
+      extraTops.set(key, landUnderDrone(u, v, 1.24));
+    }
+    return extraTops.get(key);
+  }
   const g = obstacleGrid();
   return g[Math.round((z - GRID.minZ) / GRID.step) * g.w + Math.round((x - GRID.minX) / GRID.step)];
 }

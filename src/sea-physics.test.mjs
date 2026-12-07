@@ -100,8 +100,15 @@ test('De eerste ring telt alleen als de drone echt door de opening vliegt',()=>{
   const from={x:ring.x,y:ring.y,z:ring.z-1};
   const to={x:ring.x,y:ring.y,z:ring.z+1};
   assert.equal(crossedRing(ring,from,to),true);
-  assert.equal(crossedRing(ring,to,from),false);
+  assert.equal(crossedRing(ring,to,from),true);
   assert.equal(crossedRing(ring,{...from,x:3},{...to,x:3}),false);
+  assert.equal(crossedRing(ring,{...from,z:ring.z},to),false);
+});
+test('Een gedraaide hoepel werkt in beide richtingen',()=>{
+  const ring={x:10,y:6,z:20,radius:2.1,yaw:Math.PI/2};
+  assert.equal(crossedRing(ring,{x:9,y:6,z:20},{x:11,y:6,z:20}),true);
+  assert.equal(crossedRing(ring,{x:11,y:6,z:20},{x:9,y:6,z:20}),true);
+  assert.equal(crossedRing(ring,{x:11,y:6,z:20},{x:12,y:6,z:20}),false);
 });
 
 test('Boshulp remt voor een stam op het vliegpad',()=>{
@@ -144,7 +151,7 @@ test('Nieuwe ringconfiguraties houden alle doorgangen vrij',()=>{
 });
 
 test('De zendergrens houdt de piloot binnen bereik',()=>{
-  const p={x:32,y:12,z:65,vz:6};
+  const p={x:0,y:12,z:RADIO.z+RADIO.range-2,vz:6};
   for(let n=0;n<650;n++)advancePilot(p,{x:0,y:0,z:1},.02,n*.02);
   assert.ok(p.radioLimit);
   assert.ok(Math.hypot(p.x-RADIO.x,p.z-RADIO.z)<=RADIO.range+1e-8);

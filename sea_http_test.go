@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -57,12 +58,15 @@ func TestZeeTweeHTTPClients(t *testing.T) {
 	if f := read(viewer, "testkijker"); f.Mode != "vlucht" || len(f.Peers) != 1 || f.Slot == f.Peers[0].Slot {
 		t.Fatal("beide spelers hebben een eigen drone", f)
 	}
+	before := read(viewer, "testkijker")
+	target := before.Targets[0]
 	sea.Lock()
-	sea.pilots["testpiloot"].Y = 7
+	sea.pilots["testpiloot"].X, sea.pilots["testpiloot"].Y, sea.pilots["testpiloot"].Z = 0, 22, 0
+	sea.people[0] = seaTarget{ID: target.ID, Serial: target.Serial, X: 0, Z: 20, Top: 20, Kind: "strand"}
 	sea.Unlock()
-	command(pilot, `{"client":"testpiloot","action":"photo","target":1,"round":1,"revision":1}`, 200)
-	if f := read(viewer, "testkijker"); len(f.Found) != 1 || f.Found[0] != 1 || f.Rescued != 1 {
-		t.Fatal("foto ontbreekt bij tweede piloot", f)
+	command(pilot, `{"client":"testpiloot","action":"photo","target":1,"targetSerial":`+strconv.FormatUint(uint64(target.Serial), 10)+`,"round":1,"aspect":1.7777778,"revision":1}`, 200)
+	if f := read(viewer, "testkijker"); len(f.Targets) != activeObjectives || f.Targets[0].Serial == target.Serial || f.Rescued != 1 {
+		t.Fatal("gedeelde foto vervangt het doel niet", f)
 	}
 	// De toeschouwer loopt één revisie achter. Een reset die vóór de
 	// noodstop is verstuurd, mag de inmiddels actieve stop niet opheffen.
