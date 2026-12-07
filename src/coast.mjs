@@ -5,8 +5,8 @@
 // liggen strand, duinen, het bos en de vuurtoren op de rotsen.
 // Alles hier is deterministisch, zodat elk scherm in een gedeelde vlucht dezelfde wereld ziet.
 //
-// sea.mjs tekent de kust met buildCoast en maakt foto's met snapPhoto. sea-physics.mjs houdt
-// de drone met landUnderDrone en personFloor boven grond, bomen, vuurtoren en mensen.
+// sea.mjs tekent de kust. sea-camera.mjs controleert wat de cockpit ziet.
+// sea-physics.mjs bewaakt de ruimte rond het toestel.
 
 export const SHORE_Z = 38;
 const LAND_TILE = 2;
@@ -44,8 +44,6 @@ export const SEARCH_SITES = Object.freeze([
   {x:12,z:43,sector:'Ooststrand'}, {x:22,z:47,sector:'Oostelijke duinen'},
 ]);
 
-/** Camera onder de drone: kijkt schuin naar beneden. Grenzen voor een bruikbare reddingsfoto. */
-export const CAMERA = { fovDeg: 70, minHeight: 3, maxHeight: 14 };
 /** Nooit lager dan dit boven een hoofd, binnen deze horizontale straal (niemand raken). */
 export const PERSON_SAFETY = { radius: 3, margin: 3 };
 
@@ -189,7 +187,7 @@ export function coastLayout() {
   }
   const people = PEOPLE.map(p => ({ ...p, swimmer: p.kind === 'zwemmer', top: personTop(p, 0, () => 0) }));
   return { bounds: COAST_BOUNDS, ceiling: COAST_CEILING, shore: SHORE_Z, tile: LAND_TILE,
-    heights, solids: FLIGHT_SOLIDS, people, rings: FOREST_RINGS, searchSites: SEARCH_SITES, radio:RADIO, camera: CAMERA, safety: PERSON_SAFETY };
+    heights, solids: FLIGHT_SOLIDS, people, rings: FOREST_RINGS, searchSites: SEARCH_SITES, radio:RADIO, safety: PERSON_SAFETY };
 }
 
 /**
@@ -203,38 +201,6 @@ export function personFloor(x, z, t, wave, people = PEOPLE) {
     if (Math.hypot(x - p.x, z - p.z) < PERSON_SAFETY.radius) floor = Math.max(floor, personTop(p, t, wave) + PERSON_SAFETY.margin);
   }
   return floor;
-}
-
-/** Straal op de grond die de camera ziet vanop hoogte h. */
-export function footprint(h) {
-  return Math.max(0, h) * Math.tan((CAMERA.fovDeg / 2) * Math.PI / 180);
-}
-
-/**
- * Een foto maken. Iemand is gered als hij in beeld is en de drone tussen CAMERA.minHeight
- * en CAMERA.maxHeight boven zijn hoofd hangt (lager is gevaarlijk, hoger onherkenbaar).
- * `rescued` is een Set met id's; die wordt aangevuld. Geeft ook een Nederlandse melding.
- */
-export function snapPhoto(drone, people, t, wave, rescued) {
-  const saved = [], tooLow = [], tooHigh = [];
-  for (const p of people) {
-    if (rescued.has(p.id)) continue;
-    const h = drone.y - personTop(p, t, wave);
-    const d = Math.hypot(drone.x - p.x, drone.z - p.z);
-    if (d > footprint(Math.min(h, CAMERA.maxHeight * 1.5))) continue;
-    if (h < CAMERA.minHeight) tooLow.push(p.id);
-    else if (h > CAMERA.maxHeight) tooHigh.push(p.id);
-    else { rescued.add(p.id); saved.push(p.id); }
-  }
-  const left = people.filter((p) => !rescued.has(p.id)).length;
-  let message;
-  if (saved.length) {
-    const who = saved.map((id) => LABEL[people.find((p) => p.id === id).kind]).join(', ');
-    message = left ? `Gered: ${who}. Nog ${left} te gaan.` : `Gered: ${who}. Iedereen is gered!`;
-  } else if (tooLow.length) message = `Te laag voor een foto: blijf minstens ${CAMERA.minHeight} m boven het hoofd.`;
-  else if (tooHigh.length) message = `Te hoog: daal tot onder ${CAMERA.maxHeight} m boven de persoon.`;
-  else message = 'Niemand in beeld. Zoek de rode bakens.';
-  return { saved, tooLow, tooHigh, left, message };
 }
 
 /** Alle vaste voxels van de kust als {x, y, z, sx, sy, sz, color}. Eén thin-instance-mesh. */

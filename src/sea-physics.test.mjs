@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {advancePilot,canPhotograph,crossedRing,returnToDeck,wave,clearance} from './sea-physics.mjs';
+import {advancePilot,rescuePhotoScore,crossedRing,returnToDeck,wave,clearance} from './sea-physics.mjs';
+import {cockpitScore} from './sea-camera.mjs';
 import {coastHeight,flightBlocked,forestCourse,FOREST_RINGS,PEOPLE,RADIO,TREES} from './coast.mjs';
 test('Aanhoudend dalen bij bewegende golven en tegelovergangen houdt vrije hoogte',()=>{
   const p={x:-20,z:0,y:5};let warnings=0;
@@ -51,12 +52,22 @@ test('De hoogtebeveiliging volgt de vaste kust en de bewegende zee',()=>{
   assert.ok(p.y>=coastHeight(p.x,p.z)+.24+clearance);
 });
 
-test('Een reddingsfoto telt binnen bereik en voor de drone',()=>{
+test('De reddingsfoto gebruikt de kijkrichting en het verticale cockpitkader',()=>{
   const target=PEOPLE[0];
-  assert.equal(canPhotograph({x:0,y:7,z:0,yaw:0},target,0),true);
-  assert.equal(canPhotograph({x:0,y:7,z:0,yaw:Math.PI},target,0),false);
-  assert.equal(canPhotograph({x:0,y:7,z:-20,yaw:0},target,0),false);
-  assert.equal(canPhotograph({x:0,y:2,z:0,yaw:0},target,0),false);
+  const pose={x:0,y:7,z:0,yaw:0};
+  assert.ok(Number.isFinite(rescuePhotoScore(pose,target,16/9,0)));
+  assert.equal(rescuePhotoScore({...pose,yaw:Math.PI},target,16/9,0),Infinity);
+  assert.equal(rescuePhotoScore({...pose,y:18},target,16/9,0),Infinity);
+  assert.ok(Number.isFinite(rescuePhotoScore({...pose,y:10,pitch:.35},target,16/9,0)));
+});
+
+test('De cockpitfoto houdt rekening met de beeldverhouding en obstakels',()=>{
+  const pilot={x:0,y:6,z:0,yaw:0};
+  const target={x:5,y:5,z:9};
+  assert.ok(Number.isFinite(cockpitScore(pilot,target,16/9,0,()=>0)));
+  assert.equal(cockpitScore(pilot,target,.7,0,()=>0),Infinity);
+  assert.equal(cockpitScore({x:-5,y:7,z:60},{x:0,y:7,z:66},16/9,0,()=>0),Infinity);
+  assert.ok(Number.isFinite(cockpitScore({x:0,y:7,z:60},{x:0,y:6,z:68},16/9,0,()=>0)));
 });
 
 test('De voorspelling waarschuwt vóór de huidige hoogtebeveiliging ingrijpt',()=>{

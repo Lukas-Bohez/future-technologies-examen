@@ -1,6 +1,7 @@
 import {
-  advancePilot, returnToDeck, wave, tile, surface, terrainUnderDrone, canPhotograph,
+  advancePilot, returnToDeck, wave, tile, surface, terrainUnderDrone, rescuePhotoScore,
 } from './sea-physics.mjs';
+import {COCKPIT_FAR,COCKPIT_FOV,cockpitPose,cockpitScore} from './sea-camera.mjs';
 import {buildCoast,coastHeight,flightBlocked,forestCourse,FOREST_RINGS,LABEL,RADIO,SEARCH_SITES,SHORE_Z,peopleForRound,needsHelp} from './coast.mjs';
 import {autonomousDrones,beachVisitors,buildVisitors,civilianFlight,civilianRoutes,stepAutonomousDrone,stepBeachVisitor} from './civilians.mjs';
 import {weatherActive,weatherStrength} from './sea-weather.mjs';
@@ -36,6 +37,12 @@ function launch(B) {
   const camera = new B.FreeCamera('Volgcamera', new B.Vector3(0, 5, -9), scene);
   camera.minZ = .2;
   camera.maxZ = 245;
+  const cockpit=new B.FreeCamera('Cockpitcamera',B.Vector3.Zero(),scene);
+  cockpit.fov=COCKPIT_FOV;
+  cockpit.minZ=.2;
+  cockpit.maxZ=COCKPIT_FAR;
+  const focus=B.Vector3.Zero();
+  const aspect=()=>canvas.width/Math.max(1,canvas.height);
   const light = new B.HemisphericLight('Daglicht', new B.Vector3(-.4,1,-.3), scene);
   light.intensity = 1.15;
   let weather={Kind:'',Since:0};
@@ -219,9 +226,9 @@ function launch(B) {
     state='stil';keys.clear();
     say('Noodstop actief. Start een nieuwe oefening om opnieuw te vliegen.');
   }
-  function order(action,target){
+  function order(action,target,exposure){
     if(pending?.action==='stop')return;
-    pending={action,n:Number(el('size').value),revision,fault:el('sea-fault').value,target,round};
+    pending={action,n:Number(el('size').value),revision,fault:el('sea-fault').value,target,round,aspect:aspect(),exposure};
     if(action==='reset')el('fly').disabled=true;
   }
   function stop(){if(shared)order('stop');else halt();}
@@ -232,24 +239,42 @@ function launch(B) {
     state='vlucht';p.y=4;roundAt=t;
     say('Vlieg richting kust. Richt je drone op een persoon en druk op F.');
   }
-  function capture(label,message){
-    scene.onAfterRenderObservable.addOnce(()=>{
+  function refreshCockpit(){
+    const eye=cockpitPose(p);
+    cockpit.position.set(eye.x,eye.y,eye.z);
+    focus.set(eye.x+eye.fx,eye.y+eye.fy,eye.z+eye.fz);
+    cockpit.setTarget(focus);
+  }
+  function takeExposure(){
+    const previous=scene.activeCamera;
+    const showPilot=pilot.isEnabled();
+    try{
+      refreshCockpit();
+      scene.activeCamera=cockpit;
+      pilot.setEnabled(false);
+      scene.render();
       const photo=document.createElement('canvas');
       photo.width=320;
       photo.height=Math.max(1,Math.round(320*canvas.height/canvas.width));
       photo.getContext('2d').drawImage(canvas,0,0,photo.width,photo.height);
-      el('photo-image').src=photo.toDataURL('image/jpeg',.82);
-      el('photo-label').textContent=label;
-      el('photo-preview').hidden=false;
-    });
+      return photo.toDataURL('image/jpeg',.82);
+    }finally{
+      scene.activeCamera=previous;
+      pilot.setEnabled(showPilot);
+    }
+  }
+  function capture(label,message,exposure){
+    el('photo-image').src=exposure;
+    el('photo-label').textContent=label;
+    el('photo-preview').hidden=false;
     say(message);
   }
-  function captureRescue(target){
+  function captureRescue(target,exposure){
     const label=LABEL[target.kind];
-    capture(label,found.size===targets.length?'Iedereen in deze ronde is gered. Nieuwe oproep op komst.':label+' gefotografeerd. Reddingsteam verwittigd.');
+    capture(label,found.size===targets.length?'Iedereen in deze ronde is gered. Nieuwe oproep op komst.':label+' gefotografeerd. Reddingsteam verwittigd.',exposure);
   }
-  function finishSearch(){
-    capture('Waterfles','Waterfles gefotografeerd. De zoektocht is voltooid.');
+  function finishSearch(exposure){
+    capture('Waterfles','Waterfles gefotografeerd. De zoektocht is voltooid.',exposure);
   }
   function startSearch(){
     if(state!=='vlucht'||(search&&!search.Found))return;
@@ -259,13 +284,6 @@ function launch(B) {
     lastSearchSector=site.sector;
     search={X:site.x,Y:coastHeight(site.x,site.z)+.5,Z:site.z,ScoutX:-26,Scouting:true,Hint:'',Found:false};
     say('Zoek de groene fles tussen strand en duinen. De verkenner vliegt de kust af.');
-  }
-  function bottleInFrame(){
-    if(!search||search.Found)return false;
-    const dx=search.X-p.x,dz=search.Z-p.z,d=Math.hypot(dx,dz),yaw=p.yaw||0;
-    const height=p.y-search.Y;
-    return d>=2&&d<=12&&height>=1.5&&height<=8&&
-      (dx*Math.sin(yaw)+dz*Math.cos(yaw))/d>=Math.cos(Math.PI/8);
   }
   function updateSearch(dt){
     const onHold=weatherActive(weather,t);
@@ -292,28 +310,34 @@ function launch(B) {
       ||pending?.action==='search'||sending?.action==='search';
   }
   function photoTarget(){
-    let closest, distance=Infinity;
-    for(const target of targets){
-      if(found.has(target.id)||!needsHelp(target,t,roundAt)||!canPhotograph(p,target,t,waveAt))continue;
-      const d=Math.hypot(target.x-p.x,target.z-p.z);
-      if(d<distance){closest=target;distance=d;}
+    let subject, best=Infinity;
+    const frameAspect=aspect();
+    if(search&&!search.Found){
+      const score=cockpitScore(p,{x:search.X,y:search.Y,z:search.Z},frameAspect,t,waveAt);
+      if(score<best){best=score;subject={bottle:true};}
     }
-    return closest;
+    for(const target of targets){
+      if(found.has(target.id)||!needsHelp(target,t,roundAt))continue;
+      const score=rescuePhotoScore(p,target,frameAspect,t,waveAt);
+      if(score<best){best=score;subject=target;}
+    }
+    return subject;
   }
   function photograph(){
     if(state!=='vlucht')return;
     if(overview){say('Wissel naar je dronecamera om een foto te maken.');return;}
-    if(bottleInFrame()){
-      if(shared){order('bottle');return;}
+    const target=photoTarget();
+    if(!target){say('Geen doel in het cockpitbeeld. Druk op C om te zien wat de camera ziet.');return;}
+    const exposure=takeExposure();
+    if(target.bottle){
+      if(shared){order('bottle',undefined,exposure);return;}
       search.Found=true;search.Scouting=false;
-      finishSearch();
+      finishSearch(exposure);
       return;
     }
-    const target=photoTarget();
-    if(!target){say('Richt op een rood baken. Blijf 3 tot 14 m boven de persoon.');return;}
-    if(shared){order('photo',target.id);return;}
+    if(shared){order('photo',target.id,exposure);return;}
     rescued++;
-    showFound([...found,target.id]);captureRescue(target);
+    showFound([...found,target.id]);captureRescue(target,exposure);
     if(found.size===targets.length)nextRound=t+2.5;
   }
 
@@ -414,7 +438,8 @@ function launch(B) {
       if(payload){
         options.method='POST';
         options.headers['Content-Type']='application/json';
-        options.body=JSON.stringify({...payload,client});
+        const {exposure,...command}=payload;
+        options.body=JSON.stringify({...command,client});
       }
       const res=await fetch('./api/sea',options);
       if(connecting&&(res.status===404||(!res.headers.get('Content-Type')?.includes('application/json')&&res.ok))){
@@ -429,10 +454,10 @@ function launch(B) {
       receive(f);
       if(cmd?.action==='photo'){
         const target=targets.find(item=>item.id===cmd.target);
-        if(res.ok)captureRescue(target);
-        else say('Foto niet bevestigd. Richt opnieuw of kies een andere persoon.');
+        if(res.ok)captureRescue(target,cmd.exposure);
+        else say('Foto niet bevestigd. Breng je doel opnieuw in het cockpitbeeld.');
       }else if(cmd?.action==='bottle'&&res.ok){
-        finishSearch();
+        finishSearch(cmd.exposure);
       }else if(cmd?.action==='search'&&res.ok){
         say('Zoek de groene fles tussen strand en duinen. De verkenner vliegt de kust af.');
       }else if(cmd&&res.status===409){
@@ -543,7 +568,8 @@ function launch(B) {
     el('rain').hidden=weather.Kind!=='regen';
     pilot.position.set(p.x,p.y,p.z);
     pilot.rotation.set(p.pitch||0,p.yaw||0,p.roll||0);
-    pilot.setEnabled(fault!=='telemetrie'&&(!firstPerson||overview));
+    const showCockpit=firstPerson&&!overview;
+    pilot.setEnabled(fault!=='telemetrie'&&!showCockpit);
     const warning=state==='vlucht'&&(p.warning||p.alertIn>0);
     mark.material.emissiveColor=warning?heightWarn:heightOK;
     mark.visibility=warning&&!reduced.matches&&t%1>.5?.25:1;
@@ -552,10 +578,7 @@ function launch(B) {
     if(overview){
       goal.set(-29,38,-43);
       look.set(0,1,6);
-    }else if(firstPerson){
-      goal.set(p.x+.19*sin,p.y+.065,p.z+.19*cos);
-      look.set(p.x+8*sin,p.y-.16-Math.sin(p.pitch||0)*8,p.z+8*cos);
-    }else{
+    }else if(!showCockpit){
       let behindX=p.x-5.3*sin, behindZ=p.z-5.3*cos;
       let above=Math.max(p.y+2,surface(behindX,behindZ,t,waveAt)+1.1);
       if((p.z>60&&p.z<72&&Math.abs(p.x)<3&&p.y<9)||flightBlocked(behindX,above,behindZ)){
@@ -565,9 +588,15 @@ function launch(B) {
       look.set(p.x+3.4*sin,p.y-.65,p.z+3.4*cos);
     }
     const blend=cameraSnap?1:1-Math.exp(-7*dt);
-    B.Vector3.LerpToRef(camera.position,goal,blend,camera.position);
-    B.Vector3.LerpToRef(view,look,blend,view);
-    camera.setTarget(view);
+    if(showCockpit){
+      refreshCockpit();
+      scene.activeCamera=cockpit;
+    }else{
+      B.Vector3.LerpToRef(camera.position,goal,blend,camera.position);
+      B.Vector3.LerpToRef(view,look,blend,view);
+      camera.setTarget(view);
+      scene.activeCamera=camera;
+    }
     cameraSnap=false;
     updatePeers(blend);
     updateWorld();
@@ -586,7 +615,7 @@ function launch(B) {
       if(passed===gates.length)say('Alle ringen gepasseerd. Het volgende parcours verschijnt zo.');
     }
 
-    const ready=state==='vlucht'&&(bottleInFrame()||Boolean(photoTarget()));
+    const ready=showCockpit&&state==='vlucht'&&Boolean(photoTarget());
     el('alarm').classList.toggle('warn',warning);
     const causes={regen:'Regen',wind:'Windstoot',batterij:'Lage batterij',verbinding:'Verbinding weg'};
     const labels={dek:badWeather?'Opstijgen geblokkeerd · weer':'Klaar voor vertrek',stil:'Noodstop actief',terugkeer:(causes[fault]?causes[fault]+' · ':'')+'Terug naar je dek',
@@ -604,7 +633,7 @@ function launch(B) {
     if(el('radio').textContent!==radio)el('radio').textContent=radio;
     const weatherText=!badWeather?'Rustig weer':weather.Kind==='regen'?'Regen · vertrek geblokkeerd':'Windstoot · vertrek geblokkeerd';
     if(el('weather').textContent!==weatherText)el('weather').textContent=weatherText;
-    el('reticle').hidden=state!=='vlucht'||overview;
+    el('reticle').hidden=state!=='vlucht'||!showCockpit;
     el('reticle').classList.toggle('ready',ready);
     const starting=['start','reset'].includes(pending?.action)||['start','reset'].includes(sending?.action);
     el('fly').disabled=connecting||badWeather||state!=='dek'||(shared&&(!online||starting||latestPeers.length>=8));

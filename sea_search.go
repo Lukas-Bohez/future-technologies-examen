@@ -46,10 +46,6 @@ func (s *seaSearch) advance(dt float64, returning bool) {
 	}
 }
 
-func (s seaSearch) canPhotograph(p seaPose) bool {
-	dx, dz := s.X-p.X, s.Z-p.Z
-	distance := math.Hypot(dx, dz)
-	height := p.Y - s.Y
-	return s.Site != "" && !s.Found && distance >= 2 && distance <= 12 && height >= 1.5 && height <= 8 &&
-		(dx*math.Sin(p.Yaw)+dz*math.Cos(p.Yaw))/distance >= math.Cos(math.Pi/8)
+func (s seaSearch) canPhotograph(p seaPose, aspect, t float64, weather seaWeather) bool {
+	return s.Site != "" && !s.Found && cockpitCanFrame(p, s.X, s.Y, s.Z, aspect, t, weather)
 }

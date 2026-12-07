@@ -31,7 +31,6 @@ type seaCoastLayout struct {
 	Rings       []seaRing
 	SearchSites []seaSearchSite
 	Radio       struct{ X, Z, Range float64 }
-	Camera      struct{ MinHeight, MaxHeight float64 }
 	Safety      struct{ Radius, Margin float64 }
 }
 

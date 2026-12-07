@@ -1,5 +1,6 @@
-import {CAMERA,COAST_CEILING,PEOPLE,SHORE_Z,coastHeight,flightBlocked,flightGround,forestCourse,landUnderDrone,limitFlight,personFloor,personTop} from './coast.mjs';
+import {COAST_CEILING,PEOPLE,SHORE_Z,coastHeight,flightBlocked,flightGround,forestCourse,landUnderDrone,limitFlight,personFloor,personTop} from './coast.mjs';
 import {weatherStrength} from './sea-weather.mjs';
+import {cockpitScore} from './sea-camera.mjs';
 
 // Spelmeters en spelgrenzen voor het virtuele golfbassin.
 export const tile = 2, clearance = 1.2;
@@ -157,11 +158,6 @@ export function advancePilot(p, input, dt, t, people=PEOPLE,traffic=[],waveAt=wa
   }
 }
 
-export function canPhotograph(p,target,t,waveAt=wave) {
-  const dx=target.x-p.x, dz=target.z-p.z;
-  const distance=Math.hypot(dx,dz);
-  const yaw=p.yaw||0;
-  const height=p.y-personTop(target,t,waveAt);
-  return height>=CAMERA.minHeight&&height<=CAMERA.maxHeight&&distance>=2&&distance<=19&&
-    (dx*Math.sin(yaw)+dz*Math.cos(yaw))/distance>=Math.cos(Math.PI/8);
+export function rescuePhotoScore(p,target,aspect,t,waveAt=wave) {
+  return cockpitScore(p,{x:target.x,y:personTop(target,t,waveAt)-.15,z:target.z},aspect,t,waveAt);
 }

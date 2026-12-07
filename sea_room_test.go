@@ -320,17 +320,32 @@ func TestZoektochtMetVerkenner(t *testing.T) {
 		t.Fatalf("sectormelding ontbreekt: %+v", f.Search)
 	}
 	pilot.Action = "bottle"
-	if room.apply(pilot, now) {
-		t.Fatal("foto te ver van de fles telt mee")
-	}
 	p := room.pilots[pilot.Client]
-	p.X, p.Y, p.Z = room.search.X, room.search.Y+4, room.search.Z-6
+	p.Yaw = math.Pi
+	if room.apply(pilot, now) {
+		t.Fatal("fles achter de camera telt mee")
+	}
+	p.X, p.Y, p.Z, p.Yaw = room.search.X, room.search.Y+4, room.search.Z-6, 0
 	if !room.apply(pilot, now) || !room.search.Found {
 		t.Fatal("geldige foto telt niet mee")
 	}
 	pilot.Action = "search"
 	if !room.apply(pilot, now) || room.search.Site == chosen {
 		t.Fatal("nieuwe zoektocht heeft geen nieuwe locatie")
+	}
+}
+
+func TestCockpitkaderMetBeeldverhoudingEnRotsdak(t *testing.T) {
+	weather := seaWeather{}
+	pilot := seaPose{Y: 6}
+	if !cockpitCanFrame(pilot, 5, 5, 9, 16.0/9, 0, weather) || cockpitCanFrame(pilot, 5, 5, 9, .7, 0, weather) {
+		t.Fatal("de beeldverhouding verandert het zichtbare kader niet correct")
+	}
+	if cockpitCanFrame(seaPose{X: -5, Y: 7, Z: 60}, 0, 7, 66, 16.0/9, 0, weather) {
+		t.Fatal("een doel achter de rotswand telt mee")
+	}
+	if !cockpitCanFrame(seaPose{Y: 7, Z: 60}, 0, 6, 68, 16.0/9, 0, weather) {
+		t.Fatal("een zichtbaar doel in de grot telt niet mee")
 	}
 }
 

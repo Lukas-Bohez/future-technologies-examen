@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { wave } from './sea-physics.mjs';
 import {
-  CAMERA, coastHeight, coastVoxels, footprint, landUnderDrone, LIGHTHOUSE, obstacleTop,
-  CLEARING, PEOPLE, personFloor, personTop, SHORE_Z, snapPhoto, TREES, coastLayout,
+  coastHeight, coastVoxels, landUnderDrone, LIGHTHOUSE, obstacleTop,
+  CLEARING, PEOPLE, personFloor, personTop, SHORE_Z, TREES, coastLayout,
 } from './coast.mjs';
 
 test('De Go-server gebruikt hetzelfde kustprofiel als de browser', () => {
@@ -55,45 +55,8 @@ test('Genoeg voxels voor de sfeer, weinig genoeg om niet te haperen', () => {
   assert.ok(n > 500 && n < 2500, `${n} voxels`);
 });
 
-test('Foto redt iemand enkel op een veilige en herkenbare hoogte', () => {
-  const p = PEOPLE[5]; // op het strand
-  const top = personTop(p, 0, wave);
-  const rescued = new Set();
-  let r = snapPhoto({ x: p.x, y: top + 2, z: p.z }, PEOPLE, 0, wave, rescued);
-  assert.deepEqual(r.saved, []);
-  assert.deepEqual(r.tooLow, [p.id]);
-  assert.match(r.message, /Te laag/);
-  r = snapPhoto({ x: p.x, y: top + 25, z: p.z }, PEOPLE, 0, wave, rescued);
-  assert.deepEqual(r.saved, []);
-  assert.match(r.message, /Te hoog/);
-  r = snapPhoto({ x: p.x + 1, y: top + 6, z: p.z }, PEOPLE, 0, wave, rescued);
-  assert.deepEqual(r.saved, [p.id]);
-  assert.match(r.message, /Gered: gewonde op het strand\. Nog 8 te gaan\./);
-  // Twee keer dezelfde persoon telt niet.
-  r = snapPhoto({ x: p.x, y: top + 6, z: p.z }, PEOPLE, 0, wave, rescued);
-  assert.deepEqual(r.saved, []);
-});
-
-test('Buiten beeld is niemand gered', () => {
-  const p = PEOPLE[0];
-  const h = 6;
-  const r = snapPhoto({ x: p.x + footprint(h) + 0.5, y: personTop(p, 0, wave) + h, z: p.z }, PEOPLE, 0, wave, new Set());
-  assert.deepEqual(r.saved, []);
-  assert.match(r.message, /Niemand in beeld/);
-});
-
-test('Iedereen gered geeft een eindmelding', () => {
-  const rescued = new Set(PEOPLE.slice(1).map((p) => p.id));
-  const p = PEOPLE[0];
-  const r = snapPhoto({ x: p.x, y: personTop(p, 2, wave) + 5, z: p.z }, PEOPLE, 2, wave, rescued);
-  assert.equal(r.left, 0);
-  assert.match(r.message, /Iedereen is gered/);
-});
-
 test('Nooit laag boven iemand: de vloer stijgt vlak bij een persoon', () => {
   const p = PEOPLE[6];
   assert.ok(personFloor(p.x + 1, p.z, 0, wave) >= personTop(p, 0, wave) + 3);
   assert.equal(personFloor(p.x + 10, p.z, 0, wave), -Infinity);
-  // De minimale fotohoogte valt binnen de veiligheidsmarge: een foto vraagt nooit om te laag te vliegen.
-  assert.ok(CAMERA.minHeight >= 3);
 });

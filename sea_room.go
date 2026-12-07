@@ -64,6 +64,7 @@ type seaCommand struct {
 	Target, Round  int
 	N              int
 	X, Y, Z, Yaw   float64
+	Aspect         float64
 	Revision       uint64
 }
 
@@ -430,14 +431,6 @@ func (s *seaRoom) availableDeck() (int, float64, float64) {
 	return -1, 0, -14
 }
 
-func canPhotograph(p seaPose, target seaTarget, t float64, weather seaWeather) bool {
-	dx, dz := target.X-p.X, target.Z-p.Z
-	distance := math.Hypot(dx, dz)
-	height := p.Y - target.head(t, weather)
-	return height >= seaCoast.Camera.MinHeight && height <= seaCoast.Camera.MaxHeight && distance >= 2 && distance <= 19 &&
-		(dx*math.Sin(p.Yaw)+dz*math.Cos(p.Yaw))/distance >= math.Cos(math.Pi/8)
-}
-
 func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 	if len(c.Client) < 8 || len(c.Client) > 64 {
 		return false
@@ -494,7 +487,7 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		}
 		s.search = startSeaSearch(s.search)
 	case "bottle":
-		if !s.search.canPhotograph(pilot.seaPose) {
+		if !s.search.canPhotograph(pilot.seaPose, c.Aspect, s.t, s.weather) {
 			return false
 		}
 		s.search.Found, s.search.Scouting = true, false
@@ -523,7 +516,8 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 			return false
 		}
 		for _, target := range s.people {
-			if target.ID == c.Target && !s.found[target.ID] && s.t-s.roundAt >= float64(target.ID-1)*3 && canPhotograph(pilot.seaPose, target, s.t, s.weather) {
+			if target.ID == c.Target && !s.found[target.ID] && s.t-s.roundAt >= float64(target.ID-1)*3 &&
+				cockpitCanFrame(pilot.seaPose, target.X, target.head(s.t, s.weather)-.15, target.Z, c.Aspect, s.t, s.weather) {
 				s.found[target.ID] = true
 				s.rescued++
 				if len(s.found) == len(s.people) {
