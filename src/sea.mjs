@@ -50,7 +50,7 @@ function launch(B){
     for(let i=0;i<agents;i++)identity(matrices,i,0,0,0);
     agent.thinInstanceSetBuffer('matrix',matrices,16,false);
     el('size').disabled=false;el('fly').disabled=false;
-    el('log').textContent='Start de vlucht en houd Q ingedrukt om de golfbeveiliging te testen.';
+    el('log').textContent='Start de vlucht en houd A ingedrukt om de golfbeveiliging te testen.';
   }
   function halt(){
     if(state==='stil')return;
@@ -76,12 +76,17 @@ function launch(B){
   };
   el('again').onclick=el('size').onchange=()=>shared?order('reset'):reset();
   el('fly').onclick=()=>{if(state!=='dek')return;canvas.focus();if(shared){order('start');return;}state='vlucht';p.y=4;el('size').disabled=true;el('fly').disabled=true;};
-  const bindings={ArrowUp:'voor',KeyW:'voor',ArrowDown:'achter',KeyS:'achter',ArrowLeft:'links',KeyA:'links',ArrowRight:'rechts',KeyD:'rechts',KeyE:'omhoog',KeyQ:'omlaag'};
+  const bindings={z:'voor',s:'achter',q:'links',d:'rechts',e:'omhoog',a:'omlaag',
+    arrowup:'pitch-voor',arrowdown:'pitch-achter',arrowleft:'draai-links',arrowright:'draai-rechts'};
+  function flightInput(){
+    return {x:axis('rechts','links'),y:axis('omhoog','omlaag'),z:axis('voor','achter')||
+      .5*axis('pitch-voor','pitch-achter'),yaw:axis('draai-rechts','draai-links')};
+  }
   for(const [type,down] of [['keydown',true],['keyup',false]]){
     window.addEventListener(type,e=>{
       if(e.target.tagName==='SELECT'||(e.target.tagName==='BUTTON'&&e.code==='Space'))return;
       if(e.code==='Space'&&down){e.preventDefault();stop();return;}
-      const key=bindings[e.code];if(key){e.preventDefault();if(down)keys.add(key);else keys.delete(key);}
+      const key=bindings[e.key.toLowerCase()];if(key){e.preventDefault();if(down)keys.add(key);else keys.delete(key);}
     });
   }
   window.addEventListener('blur',()=>keys.clear());
@@ -99,7 +104,7 @@ function launch(B){
     revision=f.Revision;
     if(agents!==f.N-1){el('size').value=String(f.N);reset();}
     el('size').value=String(f.N);
-    state=f.Mode;t=f.T;fault=f.Fault||'';p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning};
+    state=f.Mode;t=f.T;fault=f.Fault||'';p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw};
     el('size').disabled=el('fly').disabled=state!=='dek';
     const role=operator?'Piloot':'Meekijker';
     el('log').textContent=state==='verbinding weg'?'Pilootverbinding weg. Oefening vergrendeld.':
@@ -107,7 +112,7 @@ function launch(B){
   }
   async function synchronize(){
     const cmd=pending;pending=null;
-    const move=operator&&state==='vlucht'?{action:'input',revision,x:axis('rechts','links'),z:axis('voor','achter'),y:axis('omhoog','omlaag')}:null;
+    const move=operator&&state==='vlucht'?{action:'input',revision,...flightInput()}:null;
     const payload=cmd||move;
     try {
       const options=payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,client})}:{};
@@ -134,12 +139,13 @@ function launch(B){
   engine.runRenderLoop(()=>{
     const dt=Math.min(.06,engine.getDeltaTime()/1000);
     if(!shared&&['dek','vlucht','terugkeer'].includes(state))t+=dt;
-    if(!shared&&state==='vlucht')advancePilot(p,{x:axis('rechts','links'),z:axis('voor','achter'),y:axis('omhoog','omlaag')},dt,t);
+    if(!shared&&state==='vlucht')advancePilot(p,flightInput(),dt,t);
     if(!shared&&state==='terugkeer'&&returnToDeck(p,dt,t))state='geland';
     pad.position.y=wave(0,0,t)+.25;
     scene.clearColor=fault==='regen'||fault==='wind'?overcast:daylight;
     if(state==='dek'){p.y=pad.position.y+.55;p.gap=p.y-wave(0,0,t);}
     pilot.position.set(p.x,p.y,p.z);
+    pilot.rotation.set(p.pitch||0,p.yaw||0,p.roll||0);
     pilot.setEnabled(fault!=='telemetrie');
     mark.material.emissiveColor=p.warning?new B.Color3(1,.15,.01):new B.Color3(.15,.55,.3);
     mark.visibility=p.warning&&!reduced.matches&&t%1>.5?.25:1;

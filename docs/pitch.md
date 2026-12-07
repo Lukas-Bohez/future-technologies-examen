@@ -6,7 +6,7 @@ Stel dat je met een kleine drone boven zee vliegt. De hoogtemeter blijft op drie
 
 **0:35–1:20 · Laat iemand vliegen**
 
-Klik op Start vlucht. De oranje drone is van jou. Vlieg met de pijltjes eens dwars over de golfkammen. Houd nu Q ingedrukt, ook als het lampje knippert. Kijk linksboven naar de afstand. Je blijft vragen om te dalen, maar de beweging verandert zodra de marge te klein wordt. Laat Q los en druk op E. Je ziet tegelijk wat je als piloot vraagt en wat de beveiliging toestaat. Dat onderscheid kunnen we hier opnieuw demonstreren zonder een toestel nat te maken.
+Klik op Start vlucht. De oranje drone is van jou. Vlieg met Z of S eens dwars over de golfkammen. Houd nu A ingedrukt, ook als het lampje knippert. Kijk linksboven naar de afstand. Je blijft vragen om te dalen, maar de beweging verandert zodra de marge te klein wordt. Laat A los en druk op E. Je ziet tegelijk wat je als piloot vraagt en wat de beveiliging toestaat. Dat onderscheid kunnen we hier opnieuw demonstreren zonder een toestel nat te maken.
 
 **1:20–2:10 · Toon de techniek**
 

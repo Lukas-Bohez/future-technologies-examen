@@ -12,17 +12,19 @@ import (
 
 // De server bewaart één piloot en één golfklok. Elke laptop tekent zelf de zwerm.
 type seaState struct {
-	Mode            string
-	N               int
-	T, X, Y, Z, Gap float64
-	Warning         bool
-	Fault           string
-	Revision        uint64
+	Mode             string
+	N                int
+	T, X, Y, Z, Gap  float64
+	Pitch, Roll, Yaw float64
+	Warning          bool
+	Fault            string
+	Revision         uint64
 }
 type seaCommand struct {
 	Action, Client string
 	Fault          string
-	N, X, Y, Z     int
+	N              int
+	X, Y, Z, Yaw   float64
 	Revision       uint64
 }
 type seaRoom struct {
@@ -30,6 +32,7 @@ type seaRoom struct {
 	state           seaState
 	pilot           string
 	input           seaCommand
+	vx, vy, vz      float64
 	last, heartbeat time.Time
 }
 
@@ -42,10 +45,16 @@ func seaWave(x, z, t float64) float64 {
 	return math.Floor((1.6*math.Sin(.11*u+.16*v-t*1.1)+.65*math.Sin(.24*u-.08*v-t*.7))*5+.5) / 5
 }
 
-// Hoogste watertegel onder het volledige toestel plus de halve romphoogte.
-func seaFloor(x, z, t float64) float64 {
-	return .24 + math.Max(math.Max(seaWave(x-.85, z-.86, t), seaWave(x+.85, z-.86, t)),
-		math.Max(seaWave(x-.85, z+.86, t), seaWave(x+.85, z+.86, t)))
+// Hoogste tegel onder de omhullende straal plus de afstand tot de romp.
+func seaFloor(x, z, t, pitch, roll float64) float64 {
+	const radius = 1.24
+	crest := math.Inf(-1)
+	for u := math.Floor((x-radius)/2 + .5); u <= math.Floor((x+radius)/2+.5); u++ {
+		for v := math.Floor((z-radius)/2 + .5); v <= math.Floor((z+radius)/2+.5); v++ {
+			crest = math.Max(crest, seaWave(u*2, v*2, t))
+		}
+	}
+	return crest + .24 + .86*(math.Abs(math.Sin(pitch))+math.Abs(math.Sin(roll)))
 }
 func (s *seaRoom) advance(now time.Time) {
 	elapsed := now.Sub(s.last).Seconds()
@@ -70,12 +79,14 @@ func (s *seaRoom) advance(now time.Time) {
 			continue
 		}
 		if f.Mode == "terugkeer" {
+			f.Pitch, f.Roll = 0, 0
+			s.vx, s.vy, s.vz = 0, 0, 0
 			distance := math.Hypot(f.X, f.Z)
 			if distance <= 5*dt {
 				f.X, f.Z = 0, 0
 				deck := seaWave(0, 0, f.T) + .8
 				f.Y = math.Max(deck, f.Y-.8*dt)
-				f.Gap = math.Max(0, f.Y-seaFloor(0, 0, f.T))
+				f.Gap = math.Max(0, f.Y-seaFloor(0, 0, f.T, 0, 0))
 				f.Warning = false
 				if f.Y == deck {
 					f.Mode = "geland"
@@ -87,12 +98,21 @@ func (s *seaRoom) advance(now time.Time) {
 			f.X -= f.X / distance * 5 * dt
 			f.Z -= f.Z / distance * 5 * dt
 		}
-		dx, dz := float64(s.input.X), float64(s.input.Z)
+		dx, dz := s.input.X, s.input.Z
 		norm := math.Max(1, math.Hypot(dx, dz))
-		f.X = math.Max(-24, math.Min(24, f.X+dx/norm*7*dt))
-		f.Z = math.Max(-24, math.Min(24, f.Z+dz/norm*7*dt))
-		water := seaFloor(f.X, f.Z, f.T)
-		requested := math.Min(18, f.Y+float64(s.input.Y)*4*dt)
+		side, forward := dx/norm, dz/norm
+		f.Yaw = math.Mod(f.Yaw+s.input.Yaw*dt*1.6, 2*math.Pi)
+		sin, cos := math.Sincos(f.Yaw)
+		weight := 1 - math.Exp(-4*dt)
+		f.Pitch += (forward*.35 - f.Pitch) * weight
+		f.Roll += (-side*.35 - f.Roll) * weight
+		s.vx += ((side*cos+forward*sin)*7 - s.vx) * weight
+		s.vz += ((forward*cos-side*sin)*7 - s.vz) * weight
+		s.vy += (s.input.Y*4 - s.vy) * weight
+		f.X = math.Max(-24, math.Min(24, f.X+s.vx*dt))
+		f.Z = math.Max(-24, math.Min(24, f.Z+s.vz*dt))
+		water := seaFloor(f.X, f.Z, f.T, f.Pitch, f.Roll)
+		requested := math.Min(18, f.Y+s.vy*dt)
 		f.Warning = requested-water < 1.85
 		f.Y = math.Max(requested, water+1.2)
 		f.Gap = f.Y - water
@@ -128,6 +148,7 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 			return false
 		}
 		s.state = seaState{Mode: "dek", N: c.N, Y: .8, Gap: .8, Revision: f.Revision + 1}
+		s.vx, s.vy, s.vz = 0, 0, 0
 		s.input = seaCommand{}
 		s.pilot = ""
 	case "start":
@@ -136,11 +157,11 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		}
 		f.Mode = "vlucht"
 		f.Y = 4
-		f.Gap = 4 - seaFloor(f.X, f.Z, f.T)
+		f.Gap = 4 - seaFloor(f.X, f.Z, f.T, 0, 0)
 		s.pilot = c.Client
 		s.heartbeat = now
 	case "input":
-		if f.Mode != "vlucht" || s.pilot != c.Client || c.X < -1 || c.X > 1 || c.Y < -1 || c.Y > 1 || c.Z < -1 || c.Z > 1 {
+		if f.Mode != "vlucht" || s.pilot != c.Client || math.Abs(c.X) > 1 || math.Abs(c.Y) > 1 || math.Abs(c.Z) > 1 || math.Abs(c.Yaw) > 1 {
 			return false
 		}
 		s.input = c

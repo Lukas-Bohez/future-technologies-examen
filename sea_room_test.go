@@ -99,3 +99,36 @@ func TestZeeAfbrekenBijStoring(t *testing.T) {
 		})
 	}
 }
+
+func TestGedeeldeZeeStuurtVolgensDeNeusrichting(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	command := seaCommand{Action: "start", Client: "piloot01"}
+	if !s.apply(command, now) {
+		t.Fatal("start geweigerd")
+	}
+	command.Action, command.Yaw = "input", 1
+	if !s.apply(command, now) {
+		t.Fatal("draaien geweigerd")
+	}
+	for range 20 {
+		now = now.Add(50 * time.Millisecond)
+		s.advance(now)
+	}
+	command.Yaw, command.Z = 0, .5
+	if !s.apply(command, now) {
+		t.Fatal("fijne pitch geweigerd")
+	}
+	now = now.Add(50 * time.Millisecond)
+	s.advance(now)
+	if f := s.state; f.Yaw < 1.5 || f.Pitch <= 0 || f.Pitch >= .175 || f.X <= 0 || f.Z >= f.X {
+		t.Fatalf("pitch stuurt niet mee met de neus: %+v", f)
+	}
+	speed, pitch := s.vx, s.state.Pitch
+	command.Z = 0
+	s.apply(command, now)
+	s.advance(now.Add(50 * time.Millisecond))
+	if s.vx <= 0 || s.vx >= speed || s.state.Pitch <= 0 || s.state.Pitch >= pitch {
+		t.Fatal("de drone moet afvlakken en geleidelijk afremmen")
+	}
+}
