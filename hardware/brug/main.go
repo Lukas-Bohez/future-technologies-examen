@@ -216,9 +216,10 @@ func (b *bewaker) tik(z zee, nu time.Time, m moduleToestand) besluit {
 		u.regels = append(u.regels, "BRON "+b.bron)
 	}
 	nieuweOefening := b.vorige != nil && z.Revision != b.vorige.Revision
-	// Een stop van een vorige server geldt niet voor de nieuwe. Echte
+	// Een stop van een vorige server geldt niet voor de nieuwe, en ook niet
+	// de verbindingsfailsafe die ontstond omdat die server wegviel. Echte
 	// failsafes van de module zelf blijven wel staan.
-	serverHerstart := !b.proef && herstart(b.gekend, &z) && echo(m.reden)
+	serverHerstart := !b.proef && herstart(b.gekend, &z) && (echo(m.reden) || m.reden == "verbinding")
 	if nieuweOefening || serverHerstart {
 		if !nieuweOefening {
 			u.log = "server herstart: oude noodstop van de server gewist"

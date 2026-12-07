@@ -254,7 +254,7 @@ function launch(B) {
   }
   function laptopBeep(){
     if(!audio)return;
-    const g=beepGain.gain, now=audio.currentTime, loud=.07;
+    const g=beepGain.gain, now=audio.currentTime, loud=.25;
     const d=el('laptop-piep').checked&&state==='vlucht'&&p?Math.min(p.gap,p.nabij??Infinity):Infinity;
     if(!(d<warningClearance)){g.cancelScheduledValues(now);g.setValueAtTime(0,now);nextBeep=now;return;}
     if(d<clearance+.05){g.cancelScheduledValues(now);g.setValueAtTime(loud,now);nextBeep=now;return;}
@@ -519,6 +519,10 @@ function launch(B) {
   el('relocate-radio').onclick=relocateRadio;
   el('golfwacht').onchange=()=>{if(shared)order('golfwacht',Number(el('golfwacht').value));};
   el('laptop-piep').onchange=startAudio;
+  // Browsers spelen pas geluid na een klik of toets: elke klik of toets in het spel zet het aan,
+  // ook na het herladen van de pagina tijdens een vlucht.
+  addEventListener('pointerdown',startAudio);
+  addEventListener('keydown',startAudio);
   el('kill').onclick=stop;
   el('photo').onclick=photograph;
   el('search-start').onclick=startSearch;

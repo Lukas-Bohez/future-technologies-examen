@@ -446,6 +446,24 @@ func TestBewakerServerHerstart(t *testing.T) {
 	if len(u.regels) == 0 || u.regels[0] != "RESET" || u.log == "" {
 		t.Fatalf("server herstart: %+v", u)
 	}
+	// Zo ook de verbindingsfailsafe die ontstond omdat de server even weg was
+	// (server herstart tijdens een vlucht): anders blijft de module in
+	// "terugkeren" hangen en speelt ze nooit meer de parkeersensor.
+	b = &bewaker{}
+	b.tik(zee{Mode: "vlucht", T: 300, Revision: 9}, nu, moduleToestand{failsafe: "geen", reden: "-"})
+	b.serverWeg()
+	u = b.tik(zee{Mode: "dek", T: 1}, nu.Add(5*time.Second), moduleToestand{failsafe: "terugkeren", reden: "verbinding"})
+	if len(u.regels) == 0 || u.regels[0] != "RESET" {
+		t.Fatalf("verbindingsfailsafe na server herstart blijft: %+v", u)
+	}
+	// Dezelfde server die gewoon doorloopt: de verbindingsfailsafe blijft.
+	b = &bewaker{}
+	b.tik(zee{Mode: "vlucht", T: 300, Revision: 9}, nu, moduleToestand{failsafe: "geen", reden: "-"})
+	b.serverWeg()
+	u = b.tik(zee{Mode: "vlucht", T: 304, Revision: 9}, nu.Add(4*time.Second), moduleToestand{failsafe: "terugkeren", reden: "verbinding"})
+	if len(u.regels) > 0 && u.regels[0] == "RESET" {
+		t.Fatalf("verbindingsfailsafe gewist zonder herstart: %+v", u)
+	}
 	// ...maar een failsafe van de module zelf blijft staan.
 	b = &bewaker{}
 	b.tik(zee{Mode: "vlucht", T: 300, Revision: 9}, nu, moduleToestand{failsafe: "landen", reden: "kanteling"})
