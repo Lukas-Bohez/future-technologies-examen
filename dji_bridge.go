@@ -75,7 +75,7 @@ func (d *djiBridge) serve(w http.ResponseWriter, r *http.Request) {
 				wait = time.Duration(ms) * time.Millisecond
 			}
 		}
-		json.NewEncoder(w).Encode(d.link.Poll(time.Now(), wait))
+		json.NewEncoder(w).Encode(d.link.PollContext(r.Context(), time.Now(), wait))
 	case r.Method == http.MethodPost && r.URL.Path == "/api/hardware/dji/ack":
 		var a djiAck
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&a) != nil {

@@ -324,3 +324,14 @@ func TestParseRC(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusNaOpstijgenIsNietGeland(t *testing.T) {
+	r := newRig(t, armed())
+	r.ready()
+	if err := r.pilot.Takeoff(r.now, Weather{}); err != nil {
+		t.Fatal(err)
+	}
+	if s := r.pilot.Status(); !s.Flying || s.Mode == "landed" {
+		t.Fatalf("vlak na opstijgen: %+v", s)
+	}
+}

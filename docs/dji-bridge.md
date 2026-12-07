@@ -16,7 +16,7 @@ De server gebruikt voor de DJI dezelfde piloot als voor de Tello (`internal/tell
 | Onderdeel | Stand |
 |---|---|
 | Server-kant | Gebouwd en getest met een nep-app (`dji_bridge_test.go`). |
-| Android-app | Bestaat nog niet. Hieronder staan het protocol en een schets. |
+| Android-app | Bestaat nog niet. Een geteste referentie in Go (`internal/djiapp`) doet precies wat de app moet doen. Hieronder staan het protocol en een schets. |
 | Proef met een echte Mini | Nog niet gebeurd. |
 
 ## Starten
@@ -61,6 +61,33 @@ De app vertaalt de proefcommando's naar MSDK V5. De tabel gebruikt de openbare r
 | `rc lr fb ud yaw` | Sticks, elk -100..100 | `VirtualStickManager` met het gedocumenteerde stickbereik ±660. [IStick](https://developer.dji.com/api-reference-v5/android-api/Components/IVirtualStickManager/IVirtualStickManager_DJIStick.html) |
 
 De openbare FlightController-referentie documenteert de motorstatus en automatisch landen. Een werkende motorstop via de app vraagt modelgebonden bewijs. Geef in de app pas `ok` terug voor een grondtest als een geteste stopmogelijkheid en de gemeten motorstatus dat bevestigen. Een gestarte landing bevestigt alleen een landingsactie. [FlightControllerKey](https://developer.dji.com/api-reference-v5/Components/IKeyManager/Key_FlightController_FlightControllerKey.html)
+
+## Repetitie zonder telefoon
+
+`cmd/djiapp` speelt de Android-app met een gesimuleerde Mini. Het gebruikt dezelfde HTTP-route, deadlines en bevestigingen als de echte app. Het token komt uit de omgeving, zodat het niet in de shellgeschiedenis belandt.
+
+```bash
+export DJI_TOKEN=<minstens 16 tekens>
+go run . -dji-token "$DJI_TOKEN" -tello-arm   # terminal 1: server
+go run ./cmd/djiapp                           # terminal 2: gesimuleerde telefoon met Mini
+```
+
+Open daarna [de Hardwaretafel](http://127.0.0.1:4175/hardware.html), of stuur `connect`, `test-kill`, `takeoff`, `land` en `kill` naar `/api/hardware/pilot`. Het venster van `djiapp` toont elk uitgevoerd commando.
+
+Er zijn twee varianten om te oefenen:
+
+- Met `-refuse-motorstop` weigert de gesimuleerde Mini een motorstop in de lucht. De app landt dan en meldt dat.
+- Stop `djiapp` met Ctrl+C tijdens een vlucht. Na 2 s meldt de server **onbekend** en zet hij een landing klaar.
+
+`dji_app_e2e_test.go` test dezelfde route automatisch: van begin tot einde, en met een telefoon die het toestel even kwijt is.
+
+Bij het overzetten naar Kotlin met MSDK V5 hoort elk deel van `internal/djiapp/app.go` bij een stuk van de app:
+
+| Deel in Go | Waar het in de app thuishoort |
+|---|---|
+| `Execute` | De `when`-tak per commando |
+| `Run` | De twee lussen |
+| De `Aircraft`-interface | De MSDK-keys uit de tabel hierboven |
 
 ## Schets van de app-lus (Kotlin, niet gebouwd)
 

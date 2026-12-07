@@ -8,6 +8,7 @@
 package bridge
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync"
@@ -163,6 +164,12 @@ func (b *Bridge) Close() error {
 // Poll geeft de wachtende commando's aan de app en wist ze. Is er niets, dan wacht
 // Poll tot wait voorbij is (long polling): zo komt een noodstop binnen milliseconden aan.
 func (b *Bridge) Poll(now time.Time, wait time.Duration) []Cmd {
+	return b.PollContext(context.Background(), now, wait)
+}
+
+// PollContext stopt ook als de app ophangt (ctx klaar). Dan blijven de commando's in de
+// wachtrij staan voor de volgende poging, in plaats van verloren te gaan.
+func (b *Bridge) PollContext(ctx context.Context, now time.Time, wait time.Duration) []Cmd {
 	start := time.Now()
 	deadline := time.After(wait)
 	for {
@@ -185,6 +192,8 @@ func (b *Bridge) Poll(now time.Time, wait time.Duration) []Cmd {
 		select {
 		case <-wake:
 		case <-deadline:
+			return []Cmd{}
+		case <-ctx.Done():
 			return []Cmd{}
 		}
 	}

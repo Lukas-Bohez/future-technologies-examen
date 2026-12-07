@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -177,3 +178,24 @@ func TestLandingTrektWachtendOpstijgenIn(t *testing.T) {
 
 // Compile-time: de brug is een geldige verbinding voor de piloot.
 var _ tello.Link = (*Bridge)(nil)
+
+func TestAppHangtOpTijdensWachten(t *testing.T) {
+	b := New()
+	ctx, cancel := context.WithCancel(context.Background())
+	start := time.Now()
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		cancel()
+	}()
+	if got := b.PollContext(ctx, time.Now(), 5*time.Second); len(got) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	if time.Since(start) > time.Second {
+		t.Fatal("wachten stopt niet als de app ophangt")
+	}
+	// Wat daarna klaargezet wordt, is niet verloren.
+	b.Fire("land")
+	if got := b.Poll(time.Now(), time.Second); len(got) != 1 || got[0].Cmd != "land" {
+		t.Fatalf("%+v", got)
+	}
+}

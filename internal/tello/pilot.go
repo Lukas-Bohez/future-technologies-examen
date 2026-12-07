@@ -359,6 +359,9 @@ func (p *Pilot) Status() Status {
 		mode = "landing"
 	case p.flying && p.holding:
 		mode = "stilhangen"
+	case p.flying && p.decision.Mode == safety.Landed:
+		// Net opgestegen: de poort heeft nog geen tick gedraaid sinds de start.
+		mode = "opstijgen"
 	}
 	s := Status{Connected: p.connected, Armed: p.cfg.Armed, KillTested: p.killTested, Killed: p.killed, Flying: p.flying,
 		Mode: mode, Reason: p.decision.Reason, Log: append([]string(nil), p.log...)}
