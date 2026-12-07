@@ -14,4 +14,4 @@ Start een nieuwe oefening en kies duizend toestellen. Eén bestuur je zelf. De a
 
 **2:10–3:00 · Laat de grens en de noodstop zien**
 
-Druk op spatie. Iedereen kan zien dat de beweging stilvalt. Probeer opnieuw te starten. Eerst moet je bewust een nieuwe oefening kiezen. In een simulatie kunnen we tijd bevriezen en kennen we de exacte golfhoogte. Bij een echte drone moeten we die hoogte meten en kan de motor niet onmiddellijk extra hoogte winnen. Voor een volgende proef zou ik eerst sensorvertraging en een maximale stijgsnelheid toevoegen. Mijn vraag aan jullie: bij welke combinatie van snelheid en golfhoogte zou je de vlucht al vóór vertrek afblazen?
+Kies **Regenbui** en activeer de storing. De piloot geeft de besturing af en de drone keert terug naar het dek. Druk dan op spatie om te tonen dat de noodstop de oefening bevriest. Voor echte hardware testen we eerst de meetketen op tafel. In onze repetitie valt het Tello-signaal weg en toont Go na twee seconden **onbekend**. Bij een echte vlucht moeten we ook rekening houden met sensorvertraging, een begrensde stijgsnelheid en de overname via de zender. Welke van die drie zouden jullie als eerste testen?
