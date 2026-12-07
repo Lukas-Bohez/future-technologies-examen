@@ -32,3 +32,9 @@ Start de Go-server met `go run . -tello-listen <wifi-ip-laptop>:8890 -tello-sour
 | `uitgeschakeld` | Alleen `status` | De server is gestart zonder UDP-ontvanger. |
 
 De route levert de laatst ontvangen waarden als JSON met `Cache-Control: no-store`. De hoogtemeting is de door de Tello gemelde hoogte. Getij berekent zijn virtuele afstand boven water apart.
+
+## Repetitie zonder toestel
+
+1. Start `go run . -tello-listen 127.0.0.1:8890`.
+2. Open [het telemetrieadres](http://127.0.0.1:4175/api/hardware/telemetry) of de lokale Babylon-interface als die de route al uitleest.
+3. Draai in een tweede terminal `go run ./cmd/dronebench -demo-to 127.0.0.1:8890`. De batterij gaat van 74% naar 15%, het signaal valt vier seconden weg en komt terug op 14%. Vernieuw de JSON-pagina tijdens elke fase. Tijdens de onderbreking verschijnt **onbekend** zonder batterij- of hoogtewaarde. De zender gebruikt synthetische Tello State-pakketten op het lokale loopback-adres.
