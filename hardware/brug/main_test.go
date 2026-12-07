@@ -338,7 +338,8 @@ func TestKabelLos(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("lees stopt niet als de poort wegvalt")
 	}
-	f, reden, sinds, weg := m.toestand(nu.Add(1500 * time.Millisecond))
+	mt := m.toestand(nu.Add(1500 * time.Millisecond))
+	f, reden, sinds, weg := mt.failsafe, mt.reden, mt.sindsStatus, mt.weg
 	if f != "landen" || reden != "noodstop" || sinds != 500*time.Millisecond || !weg {
 		t.Fatalf("%s %s %v %v", f, reden, sinds, weg)
 	}
@@ -352,14 +353,14 @@ func TestModuleZwijgt(t *testing.T) {
 	nu := time.Unix(1000, 0)
 	m := nieuweModule(nu)
 	m.lees(strings.NewReader("STATUS niveau=veilig failsafe=geen reden=-\nLOG iets\nrommel zonder status\n"), func() time.Time { return nu })
-	_, _, sinds, _ := m.toestand(nu.Add(ModuleStil))
+	sinds := m.toestand(nu.Add(ModuleStil)).sindsStatus
 	if _, kwijt := moduleKwijt(false, sinds, "vlucht"); !kwijt {
 		t.Fatalf("%v zonder STATUS, toch niet kwijt", sinds)
 	}
 	// Andere regels dan STATUS tellen niet als teken van leven.
 	m2 := nieuweModule(nu)
 	m2.lees(strings.NewReader("LOG nog bezig\nFAILSAFE landen imu\n"), func() time.Time { return nu.Add(time.Minute) })
-	if _, _, sinds, _ := m2.toestand(nu.Add(ModuleStil)); sinds < ModuleStil {
+	if sinds := m2.toestand(nu.Add(ModuleStil)).sindsStatus; sinds < ModuleStil {
 		t.Fatalf("LOG-regels hielden de module levend: %v", sinds)
 	}
 }
@@ -373,7 +374,7 @@ func (kapotteSchrijver) Write([]byte) (int, error) { return 0, errors.New("toega
 func TestSchrijfFoutIsKabelLos(t *testing.T) {
 	m := nieuweModule(time.Now())
 	m.schrijf(kapotteSchrijver{}, "GAP 3")
-	if _, _, _, weg := m.toestand(time.Now()); !weg {
+	if !m.toestand(time.Now()).weg {
 		t.Fatal("schrijffout niet gezien")
 	}
 }
@@ -388,7 +389,8 @@ func TestKabelLosStuurtNoodstop(t *testing.T) {
 	defer srv.Close()
 	m := nieuweModule(time.Now())
 	m.schrijf(kapotteSchrijver{}, "MODUS vlucht")
-	_, _, sinds, weg := m.toestand(time.Now())
+	mt := m.toestand(time.Now())
+	sinds, weg := mt.sindsStatus, mt.weg
 	uitleg, kwijt := moduleKwijt(weg, sinds, "vlucht")
 	if !kwijt {
 		t.Fatal("niet kwijt")
@@ -398,5 +400,81 @@ func TestKabelLosStuurtNoodstop(t *testing.T) {
 	}
 	if ontvangen["Action"] != "stop" || ontvangen["Reden"] != "golfwacht-module losgekoppeld (USB)" {
 		t.Fatalf("server kreeg %v", ontvangen)
+	}
+}
+
+// De beslissingen van de brug, tik per tik, zonder poort of netwerk.
+func TestBewakerTik(t *testing.T) {
+	nu := time.Unix(1000, 0)
+	gewoon := moduleToestand{failsafe: "geen", reden: "-", sindsStatus: 200 * time.Millisecond}
+	vlucht := zee{Mode: "vlucht", T: 10, Gap: 2.5, Kam: 1.1, Voorspeld: 1.7, TotKam: 2.2, Revision: 3}
+
+	b := &bewaker{bron: "sim"}
+	u := b.tik(vlucht, nu, gewoon)
+	want := []string{"BRON sim", "MODUS vlucht", "GAP 2.500", "KAM 1.700 2.200 1.100"}
+	if fmt.Sprint(u.regels) != fmt.Sprint(want) || u.stop != "" || u.einde {
+		t.Fatalf("eerste tik: %+v", u)
+	}
+	if u = b.tik(vlucht, nu.Add(100*time.Millisecond), gewoon); len(u.regels) != 3 {
+		t.Fatalf("BRON enkel elke seconde: %v", u.regels)
+	}
+
+	// Nieuwe oefening op de server: eerst RESET, en de STATUS van vlak
+	// daarvoor (nog met de oude failsafe) telt even niet.
+	oefening := vlucht
+	oefening.Revision = 4
+	oud := moduleToestand{failsafe: "landen", reden: "noodstop", sindsStatus: 100 * time.Millisecond}
+	u = b.tik(oefening, nu.Add(200*time.Millisecond), oud)
+	if len(u.regels) == 0 || u.regels[0] != "RESET" || u.stop != "" {
+		t.Fatalf("nieuwe oefening: %+v", u)
+	}
+	if u = b.tik(oefening, nu.Add(800*time.Millisecond), oud); u.stop != "golfwacht-module, knop op de module (landen)" {
+		t.Fatalf("na de wachttijd telt de failsafe wel: %+v", u)
+	}
+}
+
+func TestBewakerServerHerstart(t *testing.T) {
+	nu := time.Unix(1000, 0)
+	b := &bewaker{}
+	b.tik(zee{Mode: "stil", T: 300, Revision: 9}, nu, moduleToestand{failsafe: "landen", reden: "noodstop-server"})
+	if !b.serverWeg() || b.serverWeg() {
+		t.Fatal("serverWeg meldt enkel het begin van een onderbreking")
+	}
+	// De nieuwe server begint opnieuw bij revisie 0: de oude servernoodstop
+	// van de module wordt gewist...
+	u := b.tik(zee{Mode: "dek", T: 1}, nu.Add(5*time.Second), moduleToestand{failsafe: "landen", reden: "noodstop-server"})
+	if len(u.regels) == 0 || u.regels[0] != "RESET" || u.log == "" {
+		t.Fatalf("server herstart: %+v", u)
+	}
+	// ...maar een failsafe van de module zelf blijft staan.
+	b = &bewaker{}
+	b.tik(zee{Mode: "vlucht", T: 300, Revision: 9}, nu, moduleToestand{failsafe: "landen", reden: "kanteling"})
+	b.serverWeg()
+	u = b.tik(zee{Mode: "dek", T: 1}, nu.Add(5*time.Second), moduleToestand{failsafe: "landen", reden: "kanteling"})
+	if len(u.regels) > 0 && u.regels[0] == "RESET" {
+		t.Fatalf("eigen failsafe gewist: %+v", u)
+	}
+}
+
+func TestBewakerModuleWeg(t *testing.T) {
+	nu := time.Unix(1000, 0)
+	b := &bewaker{}
+	weg := moduleToestand{failsafe: "geen", weg: true}
+	if u := b.tik(zee{Mode: "vlucht", Revision: 1}, nu, weg); u.stop != "golfwacht-module losgekoppeld (USB)" || u.einde {
+		t.Fatalf("in de vlucht: eerst de zee stil: %+v", u)
+	}
+	if u := b.tik(zee{Mode: "stil", Revision: 2}, nu, weg); !u.einde {
+		t.Fatalf("zee stil: nu mag de brug stoppen: %+v", u)
+	}
+	if u := (&bewaker{proef: true}).tik(proefZee(0), nu, weg); !u.einde || u.stop != "" {
+		t.Fatalf("proef zonder server: gewoon stoppen: %+v", u)
+	}
+}
+
+func TestBewakerProefStuurtGeenNoodstop(t *testing.T) {
+	b := &bewaker{proef: true}
+	u := b.tik(proefZee(0), time.Unix(1000, 0), moduleToestand{failsafe: "motoren_uit", reden: "botsing"})
+	if u.stop != "" {
+		t.Fatalf("zonder server is er niemand om te stoppen: %+v", u)
 	}
 }

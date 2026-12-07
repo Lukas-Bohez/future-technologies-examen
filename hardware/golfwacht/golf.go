@@ -53,3 +53,19 @@ func TijdTotKam(nu, h, t float64) float64 {
 	fase := math.Asin(math.Max(-1, math.Min(1, nu/a))) // op de stijgende flank
 	return (math.Pi/2 - fase) / (2 * math.Pi / t)
 }
+
+// VoorspelLaagste kijkt vooruit voor een drone die op hoogte y blijft hangen
+// boven water dat volgens water(t) beweegt: de kleinste vrije hoogte in de
+// komende vooruit seconden (in stappen van stap), en na hoeveel seconden die
+// komt. Nu telt mee; over is dan 0. De server rekent op dezelfde manier
+// (voorspelGolf in sea_room.go, een ander Go-module).
+func VoorspelLaagste(y float64, water func(t float64) float64, nu, vooruit, stap float64) (vrij, over float64) {
+	vrij = y - water(nu)
+	for i := 1; float64(i)*stap <= vooruit+1e-9; i++ {
+		tau := float64(i) * stap
+		if g := y - water(nu+tau); g < vrij-1e-9 {
+			vrij, over = g, tau
+		}
+	}
+	return vrij, over
+}

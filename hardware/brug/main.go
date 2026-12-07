@@ -133,80 +133,122 @@ func main() {
 
 	m := nieuweModule(time.Now())
 	go m.lees(p, time.Now)
-	schrijf := func(r string) { m.schrijf(p, r) }
 	web := &http.Client{Timeout: 400 * time.Millisecond}
 	start := time.Now()
-	var vorige *zee
-	var gekend *zee         // laatst geziene server, ook na een onderbreking
-	var negeerTot time.Time // na RESET kunnen er nog oude STATUS-regels onderweg zijn
-	tik := 0
+	b := &bewaker{proef: *proef, bron: *bron}
 	for range time.Tick(100 * time.Millisecond) {
-		// Elke seconde: zo blijft de keuze staan als de module herstart.
-		if tik++; *bron != "" && tik%10 == 1 {
-			schrijf("BRON " + *bron)
-		}
 		var z zee
 		if *proef {
 			z = proefZee(time.Since(start).Seconds())
 		} else if err := haal(web, *server, *slot, &z); err != nil {
 			// Niets sturen: de module merkt zelf dat de verbinding weg is.
-			if vorige != nil {
+			if b.serverWeg() {
 				log.Printf("server: %v", err)
 			}
-			vorige = nil
 			continue
 		}
-		f, waarom, sindsStatus, weg := m.toestand(time.Now())
-		if weg && (*proef || z.Mode != "vlucht") {
-			// Niets meer te bewaken, of de zee staat al stil: stoppen.
+		u := b.tik(z, time.Now(), m.toestand(time.Now()))
+		if u.einde {
 			log.Fatal("module losgekoppeld: de brug stopt. Steek de module in en start de brug opnieuw.")
 		}
-		if vorige != nil && z.Revision != vorige.Revision {
-			schrijf("RESET")
-			negeerTot = time.Now().Add(500 * time.Millisecond)
-		} else if !*proef && herstart(gekend, &z) && echo(waarom) {
-			// Een stop van de vorige server geldt niet voor de nieuwe. Echte
-			// failsafes van de module zelf blijven wel staan.
-			log.Printf("server herstart: oude noodstop van de server gewist")
-			schrijf("RESET")
-			negeerTot = time.Now().Add(500 * time.Millisecond)
+		if u.log != "" {
+			log.Print(u.log)
 		}
-		if !*proef {
-			gekend = &z
+		for _, r := range u.regels {
+			m.schrijf(p, r)
 		}
-		switch z.Mode {
-		case "vlucht":
-			schrijf("MODUS vlucht")
-			schrijf("GAP " + strconv.FormatFloat(z.Gap, 'f', 3, 64))
-			if r, ok := kamRegel(z); ok {
-				schrijf(r)
-			}
-		case "dek":
-			schrijf("MODUS dek")
-		case "stil":
-			schrijf("MODUS stil")
-		case "verbinding weg":
-			schrijf("MODUS verbinding_weg")
-		default:
-			schrijf("PING")
-		}
-		if uitleg, kwijt := moduleKwijt(weg, sindsStatus, z.Mode); !*proef && kwijt {
-			// De piloot vliegt, maar niemand bewaakt de golven meer.
-			if err := stop(web, *server, z.Revision, uitleg); err != nil {
+		if u.stop != "" {
+			if err := stop(web, *server, z.Revision, u.stop); err != nil {
 				log.Printf("noodstop naar server: %v", err)
 			} else {
-				log.Printf("noodstop gedeeld: %s", uitleg)
-			}
-		} else if !*proef && time.Now().After(negeerTot) && moetStoppen(f, waarom, z.Mode) {
-			uitleg := waaromTekst(f, waarom)
-			if err := stop(web, *server, z.Revision, uitleg); err != nil {
-				log.Printf("noodstop naar server: %v", err)
-			} else {
-				log.Printf("noodstop gedeeld: %s", uitleg)
+				log.Printf("noodstop gedeeld: %s", u.stop)
 			}
 		}
-		vorige = &z
 	}
+}
+
+// besluit is wat de brug in één tik van 100 ms doet.
+type besluit struct {
+	regels []string // naar de module, in deze volgorde
+	stop   string   // niet leeg: noodstop met deze reden naar de server
+	log    string   // iets dat de gebruiker moet weten
+	einde  bool     // de module is weg en er valt niets meer te bewaken
+}
+
+// bewaker onthoudt wat de brug tussen twee tikken moet weten. tik beslist
+// zonder poort of netwerk, zodat elke beslissing te testen is.
+type bewaker struct {
+	proef     bool
+	bron      string    // sim, sensor of leeg
+	tikken    int       // aantal tikken, voor wat elke seconde gebeurt
+	vorige    *zee      // vorige tik met antwoord van de server
+	gekend    *zee      // laatst geziene server, ook na een onderbreking
+	negeerTot time.Time // na RESET kunnen er nog oude STATUS-regels onderweg zijn
+}
+
+// Zo lang na een RESET telt een failsafe in de STATUS nog niet: die regel kan
+// van voor de RESET zijn.
+const negeerNaReset = 500 * time.Millisecond
+
+// serverWeg onthoudt dat de server niet antwoordde, en zegt of dat nieuw is.
+func (b *bewaker) serverWeg() bool {
+	nieuw := b.vorige != nil
+	b.vorige = nil
+	return nieuw
+}
+
+func (b *bewaker) tik(z zee, nu time.Time, m moduleToestand) besluit {
+	if m.weg && (b.proef || z.Mode != "vlucht") {
+		return besluit{einde: true} // niets meer te bewaken, of de zee staat al stil
+	}
+	var u besluit
+	// Elke seconde: zo blijft de keuze staan als de module herstart.
+	if b.tikken++; b.bron != "" && b.tikken%10 == 1 {
+		u.regels = append(u.regels, "BRON "+b.bron)
+	}
+	nieuweOefening := b.vorige != nil && z.Revision != b.vorige.Revision
+	// Een stop van een vorige server geldt niet voor de nieuwe. Echte
+	// failsafes van de module zelf blijven wel staan.
+	serverHerstart := !b.proef && herstart(b.gekend, &z) && echo(m.reden)
+	if nieuweOefening || serverHerstart {
+		if !nieuweOefening {
+			u.log = "server herstart: oude noodstop van de server gewist"
+		}
+		u.regels = append(u.regels, "RESET")
+		b.negeerTot = nu.Add(negeerNaReset)
+	}
+	if !b.proef {
+		b.gekend = &z
+	}
+	u.regels = append(u.regels, modusRegels(z)...)
+	if !b.proef {
+		if uitleg, kwijt := moduleKwijt(m.weg, m.sindsStatus, z.Mode); kwijt {
+			u.stop = uitleg // de piloot vliegt, maar niemand bewaakt de golven meer
+		} else if nu.After(b.negeerTot) && moetStoppen(m.failsafe, m.reden, z.Mode) {
+			u.stop = waaromTekst(m.failsafe, m.reden)
+		}
+	}
+	b.vorige = &z
+	return u
+}
+
+// modusRegels vertaalt de toestand van de zee naar regels voor de module.
+func modusRegels(z zee) []string {
+	switch z.Mode {
+	case "vlucht":
+		r := []string{"MODUS vlucht", "GAP " + strconv.FormatFloat(z.Gap, 'f', 3, 64)}
+		if k, ok := kamRegel(z); ok {
+			r = append(r, k)
+		}
+		return r
+	case "dek":
+		return []string{"MODUS dek"}
+	case "stil":
+		return []string{"MODUS stil"}
+	case "verbinding weg":
+		return []string{"MODUS verbinding_weg"}
+	}
+	return []string{"PING"}
 }
 
 // toonTest speelt een reeks tonen zodat je hoort bij welke toonhoogte de
@@ -279,13 +321,7 @@ func proefHoogte(t float64) float64 {
 func proefZee(t float64) zee {
 	y := math.Max(proefHoogte(t), proefWater(t)+proefMin)
 	z := zee{Mode: "vlucht", T: t, Gap: y - proefWater(t), Kam: y - proefTop}
-	z.Voorspeld = z.Gap
-	for i := 1; i <= int(proefVooruit*10); i++ {
-		tau := float64(i) / 10
-		if g := y - proefWater(t+tau); g < z.Voorspeld-1e-9 {
-			z.Voorspeld, z.TotKam = g, tau
-		}
-	}
+	z.Voorspeld, z.TotKam = golfwacht.VoorspelLaagste(y, proefWater, t, proefVooruit, 0.1)
 	return z
 }
 
@@ -348,10 +384,17 @@ func (m *module) markeerWeg(err error) {
 	m.weg = true
 }
 
-func (m *module) toestand(nu time.Time) (failsafe, reden string, sindsStatus time.Duration, weg bool) {
+// moduleToestand is wat de brug op één moment over de module weet.
+type moduleToestand struct {
+	failsafe, reden string
+	sindsStatus     time.Duration // sinds de laatste STATUS-regel
+	weg             bool          // poort dicht of kapot
+}
+
+func (m *module) toestand(nu time.Time) moduleToestand {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.failsafe, m.reden, nu.Sub(m.laatste), m.weg
+	return moduleToestand{m.failsafe, m.reden, nu.Sub(m.laatste), m.weg}
 }
 
 // moduleKwijt zegt of de zee stil moet omdat de golfwacht weg is terwijl de

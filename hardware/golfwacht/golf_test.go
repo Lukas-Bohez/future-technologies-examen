@@ -40,3 +40,20 @@ func TestTijdTotKam(t *testing.T) {
 	bijna(t, "al op de top", TijdTotKam(1, 2, 8), 0, 1e-9)
 	bijna(t, "halverwege omhoog", TijdTotKam(0.5, 2, 6), 1, 1e-9) // asin(0,5) = 30°: nog 60° = 1/6 periode
 }
+
+// Eén sinusgolf met de top 1 m boven gemiddeld en periode 4 s: de top komt
+// op t = 1 s. Een drone op 3 m heeft daar nog 2 m vrij.
+func TestVoorspelLaagste(t *testing.T) {
+	golf := func(t float64) float64 { return math.Sin(2 * math.Pi * t / 4) }
+	vrij, over := VoorspelLaagste(3, golf, 0, 3, 0.1)
+	bijna(t, "vrij", vrij, 2, 1e-9)
+	bijna(t, "over", over, 1, 1e-9)
+	// Nu het laagste: over = 0.
+	if _, over := VoorspelLaagste(3, golf, 1, 0.5, 0.1); over != 0 {
+		t.Fatalf("top nu, toch over %v s", over)
+	}
+	// Niet verder kijken dan gevraagd: de top over 3 s valt buiten 2 s.
+	if vrij, _ := VoorspelLaagste(3, golf, 2, 2, 0.1); vrij < 2.5 {
+		t.Fatalf("keek te ver vooruit: %v", vrij)
+	}
+}
