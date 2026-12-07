@@ -33,6 +33,7 @@ func hardwareRig(t *testing.T, armed bool) (*tello.Mock, http.Handler) {
 func post(t *testing.T, h http.Handler, path, body string, origin string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Host, req.RemoteAddr = "127.0.0.1:4175", "127.0.0.1:54000"
 	req.Header.Set("Content-Type", "application/json")
 	if origin != "" {
 		req.Header.Set("Origin", origin)
@@ -76,13 +77,34 @@ func TestHardwarePilotVolgorde(t *testing.T) {
 	}
 }
 
-func TestBrowserNoodstopStoptOokDeEchteDrone(t *testing.T) {
-	for _, path := range []string{"/api/sea", "/api/action"} {
-		t.Run(path, func(t *testing.T) {
-			mock, h := hardwareRig(t, false)
-			post(t, h, path, `{"action":"stop","client":"scherm-1234"}`, "")
-			waitFor(t, "emergency niet verstuurd", func() bool { return mock.Count("emergency") >= 1 })
-		})
+func TestNoodstoppenBlijvenGescheiden(t *testing.T) {
+	mock, h := hardwareRig(t, false)
+	if rec := post(t, h, "/api/sea", `{"action":"stop","client":"scherm-1234"}`, ""); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body)
+	}
+	if rec := post(t, h, "/api/hardware/pilot", `{"action":"heartbeat"}`, ""); !strings.Contains(rec.Body.String(), `"killed":false`) {
+		t.Fatal("simulatienoodstop bereikte hardware", rec.Body)
+	}
+	if rec := post(t, h, "/api/hardware/pilot", `{"action":"kill"}`, ""); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body)
+	}
+	waitFor(t, "hardwarestop niet verstuurd", func() bool { return mock.Count("emergency") >= 1 })
+}
+
+func TestHardwareVereistLokaalScherm(t *testing.T) {
+	_, h := hardwareRig(t, true)
+	for _, peer := range []struct{ remote, host string }{
+		{"192.0.2.10:54000", "127.0.0.1:4175"},
+		{"127.0.0.1:54000", "demo.example:4175"},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/hardware/pilot", strings.NewReader(`{"action":"kill"}`))
+		req.RemoteAddr, req.Host = peer.remote, peer.host
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatal(rec.Code, rec.Body)
+		}
 	}
 }
 

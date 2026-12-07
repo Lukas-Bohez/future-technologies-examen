@@ -1,11 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -64,6 +64,10 @@ func (h *hardwarePilot) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if h == nil {
 		json.NewEncoder(w).Encode(map[string]string{"mode": "uitgeschakeld"})
+		return
+	}
+	if !localHardwareRequest(r) {
+		http.Error(w, "hardwarebediening is alleen lokaal beschikbaar", http.StatusForbidden)
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -139,24 +143,33 @@ func sameOrigin(r *http.Request) bool {
 	return strings.Split(r.Header.Get("Content-Type"), ";")[0] == "application/json"
 }
 
-// withHardware voegt /api/hardware/pilot toe en zorgt dat de gedeelde noodstop uit de
-// browser (zee of kaart) ook de echte drone stopt. De bestaande routes blijven ongewijzigd.
+func localHardwareRequest(r *http.Request) bool {
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	ip, err := netip.ParseAddr(peer)
+	if err != nil || !ip.Unmap().IsLoopback() {
+		return false
+	}
+	host := r.Host
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip, err = netip.ParseAddr(strings.Trim(host, "[]"))
+	return err == nil && ip.Unmap().IsLoopback()
+}
+
+// De klasdemo behoudt haar eigen noodstop. De fysieke proef heeft een
+// aparte route die alleen vanaf de servercomputer bereikbaar is.
 func withHardware(next http.Handler, h *hardwarePilot) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/hardware/pilot" {
 			h.serve(w, r)
 			return
-		}
-		if h != nil && r.Method == http.MethodPost && (r.URL.Path == "/api/sea" || r.URL.Path == "/api/action") && sameOrigin(r) {
-			body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
-			if err == nil {
-				var c struct{ Action string }
-				// encoding/json negeert hoofdletters: "action" en "Action" werken allebei.
-				if json.Unmarshal(body, &c) == nil && c.Action == "stop" {
-					h.pilot.Kill()
-				}
-			}
-			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
 		next.ServeHTTP(w, r)
 	})

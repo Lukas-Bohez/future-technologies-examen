@@ -21,7 +21,7 @@ Voor de DJI Mini-route leest een Android-app de SDK-metingen uit en kan die als 
 
 De browsernoodstop grijpt in op de virtuele vlucht. Een fysieke demonstratie vereist een apart geteste overname met de zender en een afgebakende proefzone. Controleer vooraf de toestelhandleiding en de locatie. De Belgische OPEN-categorie verbiedt overvliegen van bijeenkomsten van mensen. [FOD Mobiliteit · opleiding A1/A3](https://mobilit.belgium.be/nl/file/11722/download?token=ssQBAwSw#page=57) · [Droneguide](https://map.droneguide.be/)
 
-Het Tello-pilootprototype in `internal/tello` wordt met een nepdrone getest. De log onderscheidt een verzonden stopverzoek van een bevestigde motorstatus. Test een fysieke noodstop en overname afzonderlijk op de testopstelling voordat een toestel wordt vrijgegeven voor vlucht.
+Het Tello-pilootprototype in `internal/tello` wordt met een nepdrone getest. De aparte hardwareroute is bereikbaar op de servercomputer. De knop in de gedeelde zee stopt de simulatie. De log van het prototype rapporteert een stopverzoek met onbevestigde motorstatus. Test een fysieke noodstop en overname afzonderlijk op de testopstelling voordat een toestel wordt vrijgegeven voor vlucht.
 
 ## Status lezen vanuit Babylon
 
