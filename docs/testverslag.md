@@ -14,6 +14,7 @@
 | DJI-route met twee processen | Server met `-dji-token` en `cmd/djiapp` als aparte programma's | De app voerde `command`, `emergency` (grondtest), `takeoff` en `land` uit en bevestigde elk commando. |
 | Zwermkern met 1.000 drones | `npm test` op `src/sim` | Na **iedereen landen** stonden alle 1.000 drones op hun platform, met 0 botsingen, 0 in zee en 0 s laag boven mensen. Bij een monstergolf bleef elke drone meer dan 1 m boven het water. |
 | Publieke demo | GitHub Pages, 1.000 toestellen, daalknop ingedrukt | De drone daalde van 4,4 m naar 1,2 m. Daar verscheen **Golf dichtbij · hoogtebeveiliging** en zakte hij niet verder. De zoektocht naar `/api/sea` gaf een verwachte 404, omdat Pages geen Go-server heeft. |
+| Fotoredding in één wereld | GitHub Pages, 1.000 toestellen, opgenomen met `tools/record-demo.mjs` | Een foto vanop 18 m boven de gewonde op het strand gaf **Te hoog**. Met de daalknop ingedrukt bleef de drone 3 m boven het hoofd hangen (**Persoon onder je · afstand houden**). De foto daar gaf **gered 1/9**. De wandelaar in het bos gaf **gered 2/9**. Na een regenbui vloog de drone vanuit het bos terug naar het dek. [Video](getij-demo.webm) |
 
 **Gevonden en opgelost tijdens het testen:**
 

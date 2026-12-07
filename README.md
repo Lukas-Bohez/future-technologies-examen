@@ -2,7 +2,7 @@
 
 Getij is een Babylon.js-vliegsimulator voor bezoekers van een roboticalabo. Eén voxelwereld: zee met golven, strand, duinen, een bos en een vuurtoren op de rotsen. Negen mensen wachten op hulp: zwemmers in nood, gewonden op het strand, iemand op de rotsen en een verdwaalde wandelaar in het bos. Bestuur je eigen oranje drone, vlieg boven een rood baken en maak een foto om hulp te sturen. De hoogtebeveiliging houdt je weg van golven, bomen, de vuurtoren en hoofden. Kies 64, 256 of 1.000 toestellen inclusief je eigen drone.
 
-**[Speel Getij](https://lukas-bohez.github.io/future-technologies-examen/)** · [Pitch van drie minuten](docs/pitch.md)
+**[Speel Getij](https://lukas-bohez.github.io/future-technologies-examen/)** · [Demovideo (70 s)](docs/getij-demo.webm) · [Pitch van drie minuten](docs/pitch.md)
 
 [DJI-compatibiliteit en Go-tafelproef](docs/hardware.md) · [Testverslag](docs/testverslag.md) · [AI-verantwoording](docs/ai-verantwoording.md)
 
