@@ -6,7 +6,7 @@ Getij is een Babylon.js-vliegsimulator voor bezoekers van een roboticalabo. Best
 
 ## Bediening
 
-Start de vlucht. Vlieg met de pijltjes of WASD. Met Q daal je en met E stijg je. Op een touchscreen kun je de knoppen vasthouden. Bij weinig vrije hoogte knipperen het waarschuwingslampje en de melding. De beweging wordt begrensd tot 1,2 spelmeter boven het wateroppervlak onder het middelpunt van je drone. Spatie bevriest de oefening. Alleen **Nieuwe oefening** heft de noodstop op.
+Start de vlucht. Vlieg met de pijltjes of WASD. Met Q daal je en met E stijg je. Op een touchscreen kun je de knoppen vasthouden. Bij weinig vrije hoogte knipperen het waarschuwingslampje en de melding. De beweging wordt begrensd tot 1,2 spelmeter tussen de onderkant van de romp en de hoogste watertegel onder het toestel. Spatie bevriest de oefening. Alleen **Nieuwe oefening** heft de noodstop op.
 
 ## Lokaal met Go
 

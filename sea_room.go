@@ -39,6 +39,12 @@ func seaWave(x, z, t float64) float64 {
 	v := 2 * math.Floor(z/2+.5)
 	return math.Floor((1.6*math.Sin(.11*u+.16*v-t*1.1)+.65*math.Sin(.24*u-.08*v-t*.7))*5+.5) / 5
 }
+
+// Hoogste watertegel onder het volledige toestel plus de halve romphoogte.
+func seaFloor(x, z, t float64) float64 {
+	return .24 + math.Max(math.Max(seaWave(x-.85, z-.86, t), seaWave(x+.85, z-.86, t)),
+		math.Max(seaWave(x-.85, z+.86, t), seaWave(x+.85, z+.86, t)))
+}
 func (s *seaRoom) advance(now time.Time) {
 	elapsed := now.Sub(s.last).Seconds()
 	s.last = now
@@ -63,7 +69,7 @@ func (s *seaRoom) advance(now time.Time) {
 		norm := math.Max(1, math.Hypot(dx, dz))
 		f.X = math.Max(-24, math.Min(24, f.X+dx/norm*7*dt))
 		f.Z = math.Max(-24, math.Min(24, f.Z+dz/norm*7*dt))
-		water := seaWave(f.X, f.Z, f.T)
+		water := seaFloor(f.X, f.Z, f.T)
 		requested := math.Min(18, f.Y+float64(s.input.Y)*4*dt)
 		f.Warning = requested-water < 1.85
 		f.Y = math.Max(requested, water+1.2)
@@ -92,7 +98,7 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		}
 		f.Mode = "vlucht"
 		f.Y = 4
-		f.Gap = 4 - seaWave(f.X, f.Z, f.T)
+		f.Gap = 4 - seaFloor(f.X, f.Z, f.T)
 		s.pilot = c.Client
 		s.heartbeat = now
 	case "input":

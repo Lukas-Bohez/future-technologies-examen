@@ -1,4 +1,4 @@
-import {advancePilot,wave,tile,clearance} from './sea-physics.mjs';
+import {advancePilot,wave,tile,clearance,waterUnderDrone,hullDepth} from './sea-physics.mjs';
 const el=id=>document.getElementById(id);
 function launch(B){
   if(!B)throw Error('Babylon.js kon niet laden. Controleer je internetverbinding en herlaad.');
@@ -141,7 +141,7 @@ function launch(B){
       const n=16*i, phase=i*2.4;
       const x=((i%cols+.5)/cols-.5)*53+Math.cos(t*.32+phase)*.45;
       const z=((Math.floor(i/cols)+.5)/cols-.5)*53+Math.sin(t*.32+phase)*.45;
-      matrices[n+12]=x;matrices[n+14]=z;matrices[n+13]=wave(x,z,t)+clearance+1+.65*Math.sin(phase+t*.2);
+      matrices[n+12]=x;matrices[n+14]=z;matrices[n+13]=waterUnderDrone(x,z,t,.5)+hullDepth*.5+clearance+1+.65*Math.sin(phase+t*.2);
       matrices[n]=matrices[n+5]=matrices[n+10]=.50;
     }
     agent.thinInstanceBufferUpdated('matrix');

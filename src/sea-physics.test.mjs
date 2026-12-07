@@ -10,3 +10,11 @@ test('Aanhoudend dalen bij bewegende golven en tegelovergangen houdt vrije hoogt
   }
   assert.ok(warnings>1000);
 });
+test('De hoge tegel onder een rotor begrenst de romp al voor het midden oversteekt',()=>{
+  const p={x:.8,z:.8,y:0};
+  advancePilot(p,{x:0,z:0,y:-1},1/60,0);
+  const crest=wave(1.5,1.5,0);
+  assert.ok(crest>wave(p.x,p.z,0));
+  assert.ok(p.y-.24-crest>=clearance-1e-8);
+  assert.ok(Math.abs(p.gap-clearance)<1e-8);
+});
