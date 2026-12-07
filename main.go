@@ -9,6 +9,7 @@ import (
 	"log"
 	"math"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -236,6 +237,7 @@ func main() {
 	telloArm := flag.Bool("tello-arm", false, "laat opstijgen toe met Tello of DJI (enkel in een afgebakende proefzone)")
 	djiToken := flag.String("dji-token", "", "zet de brug voor de DJI-app (MSDK V5) aan met dit geheime token")
 	benchMock := flag.Bool("bench-mock", false, "start de tafelproef met een lokale nep-Tello")
+	browser := flag.Bool("browser", true, "open Getij in de standaardbrowser na het starten")
 	flag.Parse()
 	if *benchMock && (*tello != "" || *telloCmd != "" || *telloArm || *djiToken != "") {
 		log.Fatal("gebruik -bench-mock zonder fysieke hardwareopties")
@@ -284,7 +286,25 @@ func main() {
 			r.sea.tick()
 		}
 	}()
-	log.Printf("Getij op %s", *addr)
-	server := http.Server{Addr: *addr, Handler: withHardware(r.handler(), hw), ReadHeaderTimeout: 5 * time.Second}
-	log.Fatal(server.ListenAndServe())
+	page := localURL(*addr)
+	listener, err := net.Listen("tcp", *addr)
+	if err != nil {
+		// Meestal draait Getij al (tweede dubbelklik). Open dan gewoon die.
+		if *browser && strings.Contains(err.Error(), "bind") {
+			log.Printf("%s is al in gebruik: Getij draait waarschijnlijk al. %s wordt geopend.", *addr, page)
+			if openBrowser(page) == nil {
+				time.Sleep(3 * time.Second)
+				return
+			}
+		}
+		log.Fatal(err)
+	}
+	log.Printf("Getij op %s · open %s · sluit dit venster om te stoppen", *addr, page)
+	if *browser {
+		if err := openBrowser(page); err != nil {
+			log.Printf("browser openen lukte niet (%v): open %s zelf", err, page)
+		}
+	}
+	server := http.Server{Handler: withHardware(r.handler(), hw), ReadHeaderTimeout: 5 * time.Second}
+	log.Fatal(server.Serve(listener))
 }

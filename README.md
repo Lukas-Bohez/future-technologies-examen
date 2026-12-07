@@ -6,6 +6,13 @@ Getij is een reddingssimulatie in Babylon.js. Vlieg met je oranje drone boven de
 
 [Crazyflie 2.1 (hackathondrone)](docs/crazyflie.md) · [DJI-compatibiliteit en Go-tafelproef](docs/hardware.md) · [Testverslag](docs/testverslag.md) · [AI-verantwoording](docs/ai-verantwoording.md)
 
+
+## Downloaden en starten
+
+Download de nieuwste versie bij [Releases](https://github.com/Lukas-Bohez/future-technologies-examen/releases/latest): **Getij-…-windows-amd64.exe** voor Windows, of het bestand voor Linux of macOS. Dubbelklik: Getij start op http://127.0.0.1:4175/ en opent je browser. Sluit het venster om te stoppen. Voor de 3D-wereld haalt de browser Babylon.js op via internet.
+
+Windows kan waarschuwen omdat het programma niet ondertekend is: kies **Meer info → Toch uitvoeren**. Op macOS: rechtsklik → **Open**. Voor multiplayer in de klas start je `Getij-…exe -listen 0.0.0.0:4175` en opent iedereen het LAN-adres van die laptop.
+
 ## Bediening
 
 Start de vlucht. Met **Z/S** kantel je de neus en vlieg je voor- of achteruit. Met **Q/D** vlieg je zijwaarts. **E/A** regelt de hoogte. **↑/↓** stuurt de pitch met kleinere uitslag en **←/→** draait de neus. Richtingen volgen de neus van de drone. Bij loslaten vlakt de drone af en remt geleidelijk. Op een touchscreen kun je de knoppen vasthouden. Bij weinig vrije hoogte knipperen het lampje en de melding. De hoogtebeveiliging rekent met 1,2 spelmeter vrije ruimte onder de romp. Spatie bevriest de oefening. Alleen **Nieuwe oefening** heft de noodstop op.
