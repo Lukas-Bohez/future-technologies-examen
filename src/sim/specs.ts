@@ -33,6 +33,13 @@ export const RULES = {
   /** Boven deze hoogte telt de afstand tot mensen niet meer mee (alleen bij landen). */
   personBufferCeiling: 30,
   separation: 3,
+  /** In een lichtshow-formatie (precieze RTK-positie) mag het dichter. */
+  showSeparation: 1.5,
+  /**
+   * Boven land vliegen drones enkel verticaal laag (opstijgen/landen in de afgezette zone).
+   * Horizontaal over de kade gaat het via een corridor boven de mensen.
+   */
+  landTransitHeight: 32,
   obstacleClearance: 3,
   /** Smart RTH: terugkeren met deze marge op de energie die de terugweg kost. */
   rthEnergyMargin: 1.3,
