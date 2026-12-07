@@ -3,7 +3,9 @@ import {
 } from './sea-physics.mjs';
 import {COCKPIT_FAR,COCKPIT_FOV,cockpitPose,cockpitScore} from './sea-camera.mjs';
 import {buildCoast,coastHeight,flightBlocked,forestCourse,FOREST_RINGS,LABEL,RADIO,SEARCH_SITES,SHORE_Z,peopleForRound,needsHelp} from './coast.mjs';
-import {autonomousDrones,beachVisitors,buildVisitors,civilianFlight,civilianRoutes,stepAutonomousDrone,stepBeachVisitor} from './civilians.mjs';
+import {autonomousDrones,beachVisitors,buildVisitors,stepAutonomousDrone,stepBeachVisitor} from './civilians.mjs';
+import {createSwarm,stepSwarm,swarmReport} from './swarm.mjs';
+import {balloonsAt,birdsAt} from './hazards.mjs';
 import {weatherActive,weatherStrength} from './sea-weather.mjs';
 import {buildHazards} from './hazards-view.mjs';
 
@@ -185,6 +187,7 @@ function launch(B) {
   let networkMode='Solo';
   let routes=[], walkers=beachVisitors(), visitors=buildVisitors(B,scene,walkers), lastWorldUpdate=0;
   const civilianScale=.29;
+  const airHazards=[], poseScale=new B.Vector3(civilianScale,civilianScale,civilianScale), poseRotation=new B.Quaternion(), poseAt=new B.Vector3(), poseMatrix=new B.Matrix();
   const hazards=buildHazards(B,scene), nearbyDrones=[];
   let hazardReport={balloons:0,kids:[]};
   let gateIndex=-1,gatePattern=0;
@@ -217,7 +220,7 @@ function launch(B) {
   function swarm(n) {
     if(n===agents)return;
     agents=n;
-    routes=n<=12?autonomousDrones(n):civilianRoutes(n);
+    routes=n<=12?autonomousDrones(n):createSwarm(n);
     matrices=new Float32Array(agents*16);
     for(let i=0;i<agents;i++){
       const offset=i*16;
@@ -578,17 +581,20 @@ function launch(B) {
     const emergencies=state==='dek'?[]:targets.filter(target=>!found.has(target.id)&&needsHelp(target,t,roundAt));
     const smart=agents<=12;
     const badWeather=weatherActive(weather,t);
-    const traffic=smart?[...humanPilots,...routes]:humanPilots;
+    // Ballonnen en meeuwen tellen voor de AI-drones mee als verkeer dat ze ontwijken.
+    airHazards.length=0;
+    for(const b of balloonsAt(t))airHazards.push({x:b.x,y:b.y,z:b.z,vx:0,vz:0,kind:'ballon'});
+    for(const b of birdsAt(t))airHazards.push({x:b.x,y:b.y,z:b.z,vx:0,vz:0,kind:'meeuwen'});
+    const traffic=smart?[...humanPilots,...routes,...airHazards]:humanPilots;
+    if(!smart)stepSwarm(routes,t,dt,humanPilots,airHazards,(x,z)=>waveAt(x,z,t),badWeather);
     for(let i=0;i<agents;i++){
-      const n=16*i;
       const route=routes[i];
       if(smart)stepAutonomousDrone(route,t,dt,traffic,emergencies,terrainAt,coastHeight,badWeather);
-      else civilianFlight(route,t,humanPilots,waveAt,civilian);
-      const pose=smart?route:civilian;
-      matrices[n]=matrices[n+10]=Math.cos(pose.yaw)*civilianScale;
-      matrices[n+2]=-Math.sin(pose.yaw)*civilianScale;
-      matrices[n+8]=-matrices[n+2];
-      matrices[n+12]=pose.x;matrices[n+13]=pose.y;matrices[n+14]=pose.z;
+      // Neus in de vliegrichting en kantelen met de versnelling, zoals een echte quadcopter.
+      B.Quaternion.RotationYawPitchRollToRef(route.yaw||0,route.pitch||0,route.roll||0,poseRotation);
+      poseAt.set(route.x,route.y,route.z);
+      B.Matrix.ComposeToRef(poseScale,poseRotation,poseAt,poseMatrix);
+      poseMatrix.copyToArray(matrices,16*i);
     }
     fleet.thinInstanceBufferUpdated('matrix');
     coast.update(t,found,targets,roundAt);
@@ -601,7 +607,7 @@ function launch(B) {
     for(let i=0;i<agents;i++){const n=16*i;nearbyDrones.push({x:matrices[n+12],y:matrices[n+13],z:matrices[n+14]});}
     hazardReport=hazards.update(t,nearbyDrones,dt);
     if(!slow)return;
-    const report=smart?routes.slice(0,6).map((route,i)=>(i===0?'Reddingsdrone':'Drone '+(i+1))+' '+route.task).join(' · '):'Belastingproef: '+agents+' toestellen';
+    const report=smart?routes.slice(0,6).map((route,i)=>(i===0?'Reddingsdrone':'Drone '+(i+1))+' '+route.task).join(' · '):agents+' drones: '+swarmReport(routes);
     const decisions=el('civilian-decisions');
     if(decisions.textContent!==report)decisions.textContent=report;
     const groups=new Map();

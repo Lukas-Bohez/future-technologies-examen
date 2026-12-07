@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-//go:embed index.html bos.html ocean.html ocean.css hardware.html src/hardware.mjs src/sea.mjs src/sea-camera.mjs src/sea-physics.mjs src/sea-weather.mjs src/coast.mjs src/coast-layout.json src/civilians.mjs src/flight-safety.mjs src/hazards.mjs src/hazards-view.mjs
+//go:embed index.html bos.html ocean.html ocean.css hardware.html src/hardware.mjs src/sea.mjs src/sea-camera.mjs src/sea-physics.mjs src/sea-weather.mjs src/coast.mjs src/coast-layout.json src/civilians.mjs src/flight-safety.mjs src/hazards.mjs src/hazards-view.mjs src/swarm.mjs
 var assets embed.FS
 
 type drone struct {
