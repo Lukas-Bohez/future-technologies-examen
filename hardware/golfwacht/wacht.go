@@ -94,6 +94,7 @@ type Wacht struct {
 	houding Houding
 
 	modus     string // dek, vlucht of leeg zolang er geen brug is
+	stil      bool   // GELUID uit: geen parkeersensor; alarmen blijven klinken
 	gap       float64
 	gapGeldig bool
 	// Voorspelling van de server (KAM-regel): vrije hoogte bij de volgende top,
@@ -388,6 +389,15 @@ func (w *Wacht) Regel(nu time.Duration, regel string) {
 			break
 		}
 		w.speel(Klank{Naam: "toon", Stukken: []Stuk{toon(ms, uint32(hz))}})
+	case "GELUID":
+		// GELUID uit|aan: de piloot zet het piepen van de parkeersensor uit
+		// (vinkje "Piepen" in het spel). Alarmen van een failsafe, kanteling
+		// of noodstop blijven altijd hoorbaar.
+		if len(velden) != 2 || (velden[1] != "uit" && velden[1] != "aan") {
+			ok = false
+			break
+		}
+		w.stil = velden[1] == "uit"
 	case "PING":
 		w.melding("PONG")
 	default:

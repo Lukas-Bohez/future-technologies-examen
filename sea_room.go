@@ -37,6 +37,7 @@ type seaPose struct {
 	AlertIn          float64
 	Fault            string
 	Ontwijkt         string // "ballon" of "meeuwen" als de stuurhulp uitwijkt
+	Stil             bool   // de piloot zette het piepen uit (ook op de golfwacht-module)
 	// Golfvoorspelling voor de golfwacht (hardware/), enkel in de vlucht:
 	// Kam: vrije hoogte boven de hoogst mogelijke golf.
 	// Voorspeld: kleinste vrije hoogte in de komende 3 s als de drone blijft hangen.
@@ -95,6 +96,7 @@ type seaCommand struct {
 	Aspect         float64
 	Revision       uint64
 	Boost          bool
+	Stil           bool // bij input: de piloot zette het piepen uit
 }
 
 type seaPilot struct {
@@ -683,6 +685,7 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		}
 		pilot.input = c
 		pilot.heartbeat = now
+		pilot.Stil = c.Stil
 	case "turnaround":
 		if pilot.turnRemaining == 0 {
 			pilot.turnRemaining = math.Pi

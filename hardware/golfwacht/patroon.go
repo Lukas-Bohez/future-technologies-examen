@@ -188,6 +188,9 @@ func (w *Wacht) nabijheid(t int64) Uitvoer {
 	default:
 		return Uitvoer{G: 180}
 	}
+	if w.stil {
+		return u // piepen uit: enkel het licht toont hoe dichtbij
+	}
 	iv := w.parkeerInterval()
 	if iv == 0 {
 		u.ToonHz = ParkeerHz

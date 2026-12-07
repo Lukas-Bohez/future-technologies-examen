@@ -560,3 +560,38 @@ func TestVolgUit(t *testing.T) {
 		t.Fatalf("noodstop met module uit: %+v", z)
 	}
 }
+
+// Piepen uit in het spel: de brug zegt het de module bij een wissel, en elke
+// seconde opnieuw zolang het uit staat (een herstarte module piept weer).
+func TestBewakerGeluid(t *testing.T) {
+	b := &bewaker{proef: true}
+	nu := time.Unix(1000, 0)
+	geluid := func(z zee) []string {
+		var g []string
+		for _, r := range b.tik(z, nu, moduleToestand{failsafe: "geen", reden: "-"}).regels {
+			if strings.HasPrefix(r, "GELUID") {
+				g = append(g, r)
+			}
+		}
+		return g
+	}
+	if g := geluid(zee{Mode: "vlucht", Gap: 3}); len(g) != 0 {
+		t.Fatalf("geluid aan is de standaard, niets te zeggen: %v", g)
+	}
+	if g := geluid(zee{Mode: "vlucht", Gap: 3, Stil: true}); len(g) != 1 || g[0] != "GELUID uit" {
+		t.Fatalf("wissel naar uit: %v", g)
+	}
+	herhaald := 0
+	for range 20 {
+		herhaald += len(geluid(zee{Mode: "vlucht", Gap: 3, Stil: true}))
+	}
+	if herhaald != 2 {
+		t.Fatalf("in 2 s %d keer herhaald, wil 2 (elke seconde)", herhaald)
+	}
+	if g := geluid(zee{Mode: "vlucht", Gap: 3}); len(g) != 1 || g[0] != "GELUID aan" {
+		t.Fatalf("wissel naar aan: %v", g)
+	}
+	if z := volg(zeeAntwoord{Peers: []piloot{{Mode: "vlucht", Gap: 3, Stil: true}}}, -1); !z.Stil {
+		t.Fatal("volg geeft Stil niet door")
+	}
+}

@@ -488,3 +488,39 @@ func TestGeweigerdeRegelSmokkeltNiets(t *testing.T) {
 	}
 	t.Fatal("rommel niet geweigerd")
 }
+
+// GELUID uit (vinkje "Piepen" in het spel): de parkeersensor zwijgt, het licht
+// blijft. Een failsafe-alarm klinkt altijd, ook met het geluid uit.
+func TestGeluidUit(t *testing.T) {
+	w, nu := klaar(t)
+	tonen := func(gap string, duur time.Duration) (toon, licht bool) {
+		for eind := nu + duur; nu < eind; nu += 10 * ms {
+			w.Regel(nu, "GAP "+gap)
+			u := w.Stap(nu)
+			toon = toon || u.ToonHz != 0
+			licht = licht || u.R+u.G+u.B > 0
+		}
+		return
+	}
+	w.Regel(nu, "GELUID uit")
+	if toon, licht := tonen("1.3", 2*time.Second); toon || !licht {
+		t.Fatalf("geluid uit bij gevaar: toon %v, licht %v; wil stil maar met licht", toon, licht)
+	}
+	if toon, _ := tonen("1.0", time.Second); toon {
+		t.Fatal("geluid uit: ook geen aanhoudende toon bij begrensd")
+	}
+	w.Regel(nu, "GELUID aan")
+	if toon, _ := tonen("1.3", 2*time.Second); !toon {
+		t.Fatal("geluid weer aan: geen piep")
+	}
+	w.Regel(nu, "GELUID uit")
+	w.IMUFout(nu)
+	if toon, _ := tonen("3", 2*time.Second); !toon {
+		t.Fatal("failsafe met geluid uit: het alarm moet blijven klinken")
+	}
+	uit := len(w.uit)
+	w.Regel(nu, "GELUID zacht")
+	if len(w.uit) == uit || !strings.HasPrefix(w.uit[len(w.uit)-1], "LOG geweigerd") {
+		t.Fatal("GELUID zacht niet geweigerd")
+	}
+}

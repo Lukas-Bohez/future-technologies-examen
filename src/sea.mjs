@@ -774,7 +774,7 @@ function launch(B) {
   async function synchronize(){
     const cmd=sending=pending;
     pending=null;
-    const payload=cmd||(state==='vlucht'?{action:'input',revision,...flightInput()}:null);
+    const payload=cmd||(state==='vlucht'?{action:'input',revision,...flightInput(),stil:!el('laptop-piep').checked}:null);
     try{
       const options={
         cache:'no-store',signal:AbortSignal.timeout(connecting?2800:1500),

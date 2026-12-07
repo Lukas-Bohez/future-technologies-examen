@@ -714,3 +714,28 @@ func TestKeuzeGolfwachtSpeler(t *testing.T) {
 		t.Fatal("terug naar automatisch lukt niet")
 	}
 }
+
+// Het vinkje "Piepen" gaat mee met de stuurberichten en staat in /api/sea,
+// zodat de brug de golfwacht-module kan laten zwijgen.
+func TestPiepenUitGaatMeeNaarDeBrug(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	if !s.apply(seaCommand{Action: "start", Client: "piloot01"}, now) {
+		t.Fatal("start geweigerd")
+	}
+	stil := func() bool {
+		for _, p := range s.frame("meekijker", now).Peers {
+			return p.Stil
+		}
+		t.Fatal("geen piloot in het frame")
+		return false
+	}
+	s.apply(seaCommand{Action: "input", Client: "piloot01", Revision: s.revision, Stil: true}, now)
+	if !stil() {
+		t.Fatal("piepen uit komt niet in het frame")
+	}
+	s.apply(seaCommand{Action: "input", Client: "piloot01", Revision: s.revision}, now)
+	if stil() {
+		t.Fatal("piepen weer aan komt niet in het frame")
+	}
+}

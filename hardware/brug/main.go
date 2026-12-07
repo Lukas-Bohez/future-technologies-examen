@@ -34,6 +34,7 @@ import (
 // Voorspeld en TotKam zijn de golfvoorspelling; zie docs/golfberekening.md.
 type zee struct {
 	Mode                   string
+	Stil                   bool // de gevolgde piloot zette het piepen uit
 	T, Gap                 float64
 	Kam, Voorspeld, TotKam float64
 	Revision               uint64
@@ -45,6 +46,7 @@ type piloot struct {
 	Mode                        string
 	Slot                        int
 	Gap, Kam, Voorspeld, TotKam float64
+	Stil                        bool // piepen uit in het spel
 	// Nabij: afstand tot grond, boom of rotswand in elke richting. nil bij
 	// een oudere server die het nog niet stuurt.
 	Nabij *float64
@@ -101,6 +103,7 @@ func volg(a zeeAntwoord, slot int) zee {
 	switch p.Mode {
 	case "vlucht":
 		z.Mode, z.Gap, z.Kam, z.Voorspeld, z.TotKam = "vlucht", p.Gap, p.Kam, p.Voorspeld, p.TotKam
+		z.Stil = p.Stil
 		// Een muur of boom opzij telt zoals water eronder: de kleinste afstand.
 		if p.Nabij != nil && *p.Nabij < z.Gap {
 			z.Gap = *p.Nabij
@@ -198,6 +201,7 @@ type bewaker struct {
 	proef     bool
 	bron      string    // sim, sensor of leeg
 	tikken    int       // aantal tikken, voor wat elke seconde gebeurt
+	stil      bool      // laatst gestuurde GELUID-keuze
 	vorige    *zee      // vorige tik met antwoord van de server
 	gekend    *zee      // laatst geziene server, ook na een onderbreking
 	negeerTot time.Time // na RESET kunnen er nog oude STATUS-regels onderweg zijn
@@ -239,6 +243,12 @@ func (b *bewaker) tik(z zee, nu time.Time, m moduleToestand) besluit {
 		b.gekend = &z
 	}
 	u.regels = append(u.regels, modusRegels(z)...)
+	// Piepen uit of aan: bij een wissel, en zolang het uit staat elke seconde
+	// (een herstarte module begint weer met geluid).
+	if z.Stil != b.stil || (z.Stil && b.tikken%10 == 1) {
+		b.stil = z.Stil
+		u.regels = append(u.regels, map[bool]string{true: "GELUID uit", false: "GELUID aan"}[z.Stil])
+	}
 	if !b.proef {
 		if uitleg, kwijt := moduleKwijt(m.weg, m.sindsStatus, z.Mode); kwijt {
 			u.stop = uitleg // de piloot vliegt, maar niemand bewaakt de golven meer

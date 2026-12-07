@@ -31,8 +31,8 @@ func FuzzWacht(f *testing.F) {
 			data = data[1:]
 			return b
 		}
-		woorden := []string{"GAP", "KAM", "MODUS", "RESET", "PROFIEL", "BRON", "KALIBREER", "PING", "TOON", "gap", "Modus"}
-		args := []string{"vlucht", "dek", "stil", "verbinding_weg", "sim", "sensor", "mini2", "telloedu", "1.2", "3", "-1", "NaN", "Inf", "1e309", "0", "2700", "500", "", "x"}
+		woorden := []string{"GAP", "KAM", "MODUS", "RESET", "PROFIEL", "BRON", "KALIBREER", "PING", "TOON", "GELUID", "gap", "Modus"}
+		args := []string{"vlucht", "dek", "stil", "verbinding_weg", "sim", "sensor", "mini2", "telloedu", "1.2", "3", "-1", "NaN", "Inf", "1e309", "0", "2700", "500", "uit", "aan", "", "x"}
 		for len(data) > 0 {
 			voor := w.failsafe
 			reset := false
