@@ -1,5 +1,5 @@
 import {
-  advancePilot, crossedRing, returnToDeck, wave, tile, surface, terrainUnderDrone, rescuePhotoScore,
+  advancePilot, crossedRing, returnToDeck, wave, tile, surface, terrainUnderDrone, rescuePhotoScore, clearance, warningClearance,
 } from './sea-physics.mjs';
 import {COCKPIT_FAR,COCKPIT_FOV,cockpitPose,cockpitScore} from './sea-camera.mjs';
 import {buildCoast,coastHeight,COAST_BOUNDS,flightBlocked,LABEL,RADIO,SEARCH_SITES,SHORE_Z,needsHelp,setRadioPosition,setWorldSeed} from './coast.mjs';
@@ -182,6 +182,87 @@ function launch(B) {
   fleet.alwaysSelectAsActiveMesh=true;
   const peerMaterial=material('Andere piloten','#43c5ee','#15405c');
   const peers=new Map(), latestPeers=[];
+  // Zwevend naamkaartje boven elke drone. "Speler 1" vliegt van dek (slot) 0;
+  // "module" staat bij de drone die de golfwacht-module volgt.
+  function nameTag(layerMask){
+    const tex=new B.DynamicTexture('Naamkaartje',{width:384,height:72},scene,false);
+    tex.hasAlpha=true;
+    const mat=new B.StandardMaterial('Naamkaartje',scene);
+    mat.diffuseTexture=tex;mat.emissiveColor=B.Color3.White();mat.disableLighting=true;
+    mat.useAlphaFromDiffuseTexture=true;mat.backFaceCulling=false;
+    const plane=B.MeshBuilder.CreatePlane('Naamkaartje',{width:2.6,height:.49},scene);
+    plane.material=mat;plane.billboardMode=B.Mesh.BILLBOARDMODE_ALL;plane.isPickable=false;plane.layerMask=layerMask;
+    let shownText='';
+    plane.write=text=>{
+      if(text===shownText)return;
+      shownText=text;
+      const ctx=tex.getContext();
+      ctx.clearRect(0,0,384,72);
+      ctx.fillStyle='rgba(9,35,48,.85)';ctx.fillRect(0,0,384,72);
+      ctx.font='bold 34px sans-serif';ctx.fillStyle='#ffffff';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(text,192,38);
+      tex.update();
+    };
+    return plane;
+  }
+  const ownTag=nameTag(OWN_DRONE);
+  // Boven de drone, en even groot op het scherm van dichtbij en van ver.
+  function placeTag(tag,at){
+    const d=B.Vector3.Distance(camera.position,at);
+    const size=Math.min(4,Math.max(.2,d*.1));
+    tag.scaling.setAll(size);
+    tag.position.set(at.x,at.y+.3+.35*size,at.z);
+  }
+  let golfwacht=-1; // dek dat de module volgt, zoals gekozen in het spel; -1 = automatisch
+  // Zelfde keuze als de brug (hardware/brug, volg): gekozen speler, anders het laagste dek dat vliegt.
+  function moduleSlot(){
+    if(golfwacht>=0)return golfwacht;
+    const flying=latestPeers.filter(f=>f.Mode==='vlucht').map(f=>f.Slot);
+    if(state==='vlucht'&&ownSlot>=0)flying.push(ownSlot);
+    return flying.length?Math.min(...flying):-1;
+  }
+  function tagText(slot,own){
+    return 'Speler '+(slot+1)+(own?' · jij':'')+(slot===moduleSlot()?' · module':'');
+  }
+  function updateModuleChoice(f){
+    const select=el('golfwacht');
+    const slots=[...new Set([...f.Peers.map(q=>q.Slot),...(ownSlot>=0?[ownSlot]:[]),...(golfwacht>=0?[golfwacht]:[])])].sort((a,b)=>a-b);
+    const key=slots.join(',')+'|'+ownSlot;
+    if(select.dataset.slots!==key){
+      select.dataset.slots=key;
+      select.replaceChildren(new Option('Automatisch','-1'),...slots.map(s=>new Option('Speler '+(s+1)+(s===ownSlot?' (jij)':''),String(s))));
+    }
+    if(document.activeElement!==select)select.value=String(golfwacht);
+  }
+
+  // Parkeersensor op de laptop voor de eigen drone, ook zonder golfwacht-module:
+  // trager piepen vanaf de waarschuwingshoogte, sneller dichterbij, een
+  // aanhoudende toon vlak boven de begrenzer (zoals "begrensd" in de module).
+  let audio=null, beepGain=null, nextBeep=0;
+  function startAudio(){
+    if(!el('laptop-piep').checked)return;
+    if(audio){audio.resume();return;}
+    const Ctx=window.AudioContext||window.webkitAudioContext;
+    if(!Ctx)return;
+    audio=new Ctx();
+    const osc=audio.createOscillator();
+    osc.type='square';osc.frequency.value=1400;
+    beepGain=audio.createGain();beepGain.gain.value=0;
+    osc.connect(beepGain).connect(audio.destination);
+    osc.start();
+  }
+  function laptopBeep(){
+    if(!audio)return;
+    const g=beepGain.gain, now=audio.currentTime, loud=.07;
+    const d=el('laptop-piep').checked&&state==='vlucht'&&p?Math.min(p.gap,p.nabij??Infinity):Infinity;
+    if(!(d<warningClearance)){g.cancelScheduledValues(now);g.setValueAtTime(0,now);nextBeep=now;return;}
+    if(d<clearance+.05){g.cancelScheduledValues(now);g.setValueAtTime(loud,now);nextBeep=now;return;}
+    if(now<nextBeep)return;
+    const interval=.14+(d-clearance-.05)/(warningClearance-clearance-.05)*(.7-.14);
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(loud,now);g.setValueAtTime(0,now+Math.min(.1,interval*.6));
+    nextBeep=now+interval;
+  }
   const lamp=material('Lamp','#fff29a','#275b2f');
   const mark=box('Alarmlicht',.48,.3,.45,lamp);
   mark.parent=pilot;
@@ -312,6 +393,7 @@ function launch(B) {
   function start(){
     if(state!=='dek'||el('fly').disabled)return;
     canvas.focus({preventScroll:true});
+    startAudio(); // browsers spelen pas geluid na een klik of toets
     if(shared){order('start');return;}
     state='vlucht';p.y=4;roundAt=t;
     say('Vlieg richting kust. Richt je drone op een persoon en druk op F.');
@@ -434,6 +516,8 @@ function launch(B) {
 
   el('fly').onclick=start;
   el('relocate-radio').onclick=relocateRadio;
+  el('golfwacht').onchange=()=>{if(shared)order('golfwacht',Number(el('golfwacht').value));};
+  el('laptop-piep').onchange=startAudio;
   el('kill').onclick=stop;
   el('photo').onclick=photograph;
   el('search-start').onclick=startSearch;
@@ -521,6 +605,8 @@ function launch(B) {
     }
     if(f.HomeX!==ownHomeX||f.HomeZ!==ownHomeZ)cameraSnap=true;
     ownSlot=f.Mode==='dek'?-1:f.Slot;
+    golfwacht=Number.isInteger(f.Golfwacht)?f.Golfwacht:-1;
+    updateModuleChoice(f);
     ownHomeX=f.HomeX;ownHomeZ=f.HomeZ;
     canReset=f.CanReset;
     state=f.Mode;fault=f.Fault;
@@ -533,7 +619,7 @@ function launch(B) {
     if(stopReason)say('Noodstop: '+stopReason+'. Start een nieuwe oefening om opnieuw te vliegen.');
     p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,intervening:f.Intervening,alertIn:f.AlertIn,
       ring:f.Ring,course:f.Course,pattern:f.Pattern,assisted:f.Assisted,radioLimit:f.RadioLimit,trafficLimit:f.TrafficLimit,
-      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vy:f.VY||0,vz:f.VZ,dodging:f.Ontwijkt||''};
+      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vy:f.VY||0,vz:f.VZ,dodging:f.Ontwijkt||'',nabij:f.Nabij};
     el('size').value=String(f.N);
     latestPeers.splice(0,latestPeers.length,...f.Peers);
     swarm(f.N);
@@ -622,6 +708,9 @@ function launch(B) {
   }
 
   function updatePeers(blend) {
+    ownTag.setEnabled(ownSlot>=0&&fault!=='telemetrie');
+    placeTag(ownTag,pilot.position);
+    if(ownSlot>=0)ownTag.write(tagText(ownSlot,true));
     const lead=Math.max(0,Math.min(.3,t-serverT));
     for(const f of latestPeers){
       let peer=peers.get(f.Slot);
@@ -631,7 +720,7 @@ function launch(B) {
         mesh.layerMask=EVERYONE;
         mesh.position.set(f.X,f.Y,f.Z);
         mesh.rotation.set(f.Pitch,f.Yaw,f.Roll);
-        peer={mesh,pad:box('Dek piloot '+(f.Slot+1),3,.5,3,deckMaterial)};
+        peer={mesh,pad:box('Dek piloot '+(f.Slot+1),3,.5,3,deckMaterial),tag:nameTag(EVERYONE)};
         peers.set(f.Slot,peer);
       }
       const {mesh}=peer;
@@ -646,10 +735,13 @@ function launch(B) {
       mesh.rotation.y+=turn(f.Yaw-mesh.rotation.y)*blend;
       mesh.rotation.z+=(f.Roll-mesh.rotation.z)*blend;
       peer.pad.position.set(f.HomeX,waveAt(f.HomeX,f.HomeZ,t)+.25,f.HomeZ);
+      peer.tag.setEnabled(f.Mode!=='onbekend');
+      placeTag(peer.tag,mesh.position);
+      peer.tag.write(tagText(f.Slot,false));
     }
     for(const [slot,peer] of peers){
       if(latestPeers.some(f=>f.Slot===slot))continue;
-      peer.mesh.dispose();peer.pad.dispose();peers.delete(slot);
+      peer.mesh.dispose();peer.pad.dispose();peer.tag.dispose(false,true);peers.delete(slot);
     }
   }
   function updateWorld(){
@@ -797,6 +889,7 @@ function launch(B) {
     el('pip').hidden=!cockpitInset;
     cameraSnap=false;
     updatePeers(1-Math.exp(-14*dt));
+    laptopBeep();
     updateWorld();
     updateSearch(dt);
     const ready=showCockpit&&state==='vlucht'&&Boolean(photoTarget());

@@ -506,3 +506,24 @@ func TestVolgNabij(t *testing.T) {
 		t.Fatalf("uit json: %v", z.Gap)
 	}
 }
+
+// De speler die in het spel gekozen is, krijgt de module. -slot gaat voor, en
+// een oudere server zonder keuze werkt zoals voordien.
+func TestVolgGekozenSpeler(t *testing.T) {
+	een, min1 := 1, -1
+	peers := []piloot{{Mode: "vlucht", Slot: 0, Gap: 5}, {Mode: "vlucht", Slot: 1, Gap: 2}}
+	for _, c := range []struct {
+		golfwacht *int
+		slot      int
+		wil       float64
+	}{
+		{nil, -1, 5},   // oudere server: laagste dek
+		{&min1, -1, 5}, // automatisch
+		{&een, -1, 2},  // speler 2 gekozen
+		{&een, 0, 5},   // -slot 0 gaat voor
+	} {
+		if z := volg(zeeAntwoord{Peers: peers, Golfwacht: c.golfwacht}, c.slot); z.Gap != c.wil {
+			t.Errorf("golfwacht %v slot %d: gap %v, wil %v", c.golfwacht, c.slot, z.Gap, c.wil)
+		}
+	}
+}

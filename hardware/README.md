@@ -226,6 +226,8 @@ Zonder USB-kabel naar de pc. Op de ESP32 draait dan de Arduino-firmware in [golf
 
 **Samen spelen**: elke module een eigen poort (`BRUG_POORT` in `geheim.h`) en een eigen brug, allemaal op dezelfde pc: `go run ./brug -wifi :4210 -slot 0`, `go run ./brug -wifi :4211 -slot 1` ... Geen laptop per speler meer nodig.
 
+**Welke drone volgt de module?** Kies het in het spel bij *Module volgt*: elke drone draagt een naamkaartje (*Speler 1*, *Speler 2* ...), en *module* staat bij de drone die gevolgd wordt. Op *Automatisch* volgt de module het laagste dek dat vliegt. `-slot` bij de brug gaat altijd voor op die keuze. Met *Piep op laptop* krijgt elke speler bovendien een parkeersensor uit de eigen luidsprekers, ook zonder module.
+
 Wat de led doet zonder brug: **blauw knipperen** = nog aan het verbinden. **Rood knipperen met een piep per seconde** = de brug antwoordt al 1 s niet meer. De echte beveiliging zit in de brug: krijgt die 2 s geen metingen, dan zet ze de zee stil met *"golfwacht-module antwoordt niet (vastgelopen of Wi-Fi weg?)"*.
 
 Protocol (UDP, één bericht per pakket):

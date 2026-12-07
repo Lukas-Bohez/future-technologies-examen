@@ -55,6 +55,9 @@ type zeeAntwoord struct {
 	T        float64
 	Revision uint64
 	Peers    []piloot
+	// Golfwacht: dek dat de module volgt, gekozen in het spel (-1 = automatisch).
+	// nil bij een oudere server.
+	Golfwacht *int
 }
 
 // volg kiest de piloot die de module bewaakt: het gevraagde dek (slot), of
@@ -62,6 +65,10 @@ type zeeAntwoord struct {
 // worden die van de module: terugkeren of telemetrie weg geeft een failsafe.
 func volg(a zeeAntwoord, slot int) zee {
 	z := zee{Mode: "dek", T: a.T, Revision: a.Revision}
+	// -slot gaat voor; anders de speler die in het spel gekozen is.
+	if slot < 0 && a.Golfwacht != nil && *a.Golfwacht >= 0 {
+		slot = *a.Golfwacht
+	}
 	if a.Mode == "stil" {
 		z.Mode = "stil"
 		return z
@@ -109,7 +116,7 @@ func main() {
 	proef := flag.Bool("proef", false, "zonder server: vaste vlucht van 30 s boven twee sinusgolven, langs elk niveau")
 	profielen := flag.Bool("profielen", false, "toon de compatibiliteit met DJI-toestellen en stop")
 	massa := flag.Float64("massa", 0, "gewogen massa van module, batterij en bevestiging in gram")
-	slot := flag.Int("slot", -1, "dek van de piloot die de module bewaakt (-1 = wie er vliegt)")
+	slot := flag.Int("slot", -1, "dek van de piloot die de module bewaakt (-1 = zoals gekozen in het spel, anders wie er vliegt)")
 	bron := flag.String("bron", "", "sim of sensor; leeg = de module kiest zelf (sensor als er een hangt)")
 	toontest := flag.Bool("toontest", false, "speel tonen van 1,5 tot 5 kHz: welke klinkt het luidst?")
 	wifi := flag.String("wifi", "", "UDP-adres voor een module via Wi-Fi, bv. :4210 (leeg = via USB)")

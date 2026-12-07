@@ -485,3 +485,31 @@ func TestRegenKeertAllePilotenOmEnBlokkeertVertrek(t *testing.T) {
 		t.Fatal("opgestegen tijdens regen")
 	}
 }
+
+// In het spel kies je welke speler de golfwacht-module volgt. Onzin wordt
+// geweigerd, en de keuze blijft na een nieuwe oefening.
+func TestKeuzeGolfwachtSpeler(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	if f := s.frame("meekijker", now); f.Golfwacht != -1 {
+		t.Fatalf("begin: %d, wil -1 (automatisch)", f.Golfwacht)
+	}
+	if !s.apply(seaCommand{Action: "golfwacht", Client: "speler02", Target: 1}, now) {
+		t.Fatal("keuze speler 2 geweigerd")
+	}
+	for _, slecht := range []int{-2, 8, 99} {
+		if s.apply(seaCommand{Action: "golfwacht", Client: "speler02", Target: slecht}, now) {
+			t.Errorf("dek %d aanvaard", slecht)
+		}
+	}
+	if s.apply(seaCommand{Action: "golfwacht", Client: "kort", Target: 0}, now) {
+		t.Error("ongeldige client aanvaard")
+	}
+	s.apply(seaCommand{Action: "reset", Client: "meekijker", N: 6, Revision: s.revision}, now)
+	if f := s.frame("meekijker", now); f.Golfwacht != 1 {
+		t.Fatalf("na nieuwe oefening: %d, wil 1", f.Golfwacht)
+	}
+	if !s.apply(seaCommand{Action: "golfwacht", Client: "speler02", Target: -1}, now) || s.frame("meekijker", now).Golfwacht != -1 {
+		t.Fatal("terug naar automatisch lukt niet")
+	}
+}

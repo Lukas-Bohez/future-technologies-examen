@@ -75,6 +75,8 @@ type seaState struct {
 	Search         *seaSearch
 	Weather        seaWeather
 	Reden          string // waarom de zee stilstaat
+	// Golfwacht: dek (slot) dat de golfwacht-module volgt, -1 = automatisch.
+	Golfwacht int
 }
 
 type seaCommand struct {
@@ -118,6 +120,7 @@ type seaRoom struct {
 	revision        uint64
 	stopped         bool
 	reden           string
+	golfwacht       int // dek dat de golfwacht-module volgt, -1 = automatisch
 	last            time.Time
 	search          seaSearch
 	weather         seaWeather
@@ -145,7 +148,7 @@ func redenTekst(s string) string {
 
 func newSea(now time.Time) *seaRoom {
 	s := &seaRoom{seed: defaultWorldSeed, radioX: seaCoast.Radio.X, radioZ: seaCoast.Radio.Z,
-		pilots: make(map[string]*seaPilot), found: make(map[int]bool), n: 6, last: now, round: 1}
+		pilots: make(map[string]*seaPilot), found: make(map[int]bool), n: 6, last: now, round: 1, golfwacht: -1}
 	s.resetObjectives()
 	return s
 }
@@ -521,6 +524,15 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		}
 		return true
 	}
+	// Welke speler de golfwacht-module volgt: iedereen mag kiezen, ook tijdens
+	// een noodstop, en het blijft na een nieuwe oefening.
+	if c.Action == "golfwacht" {
+		if c.Target < -1 || c.Target >= 8 {
+			return false
+		}
+		s.golfwacht = c.Target
+		return true
+	}
 	if c.Revision != s.revision {
 		return false
 	}
@@ -631,6 +643,7 @@ func (s *seaRoom) frame(client string, now time.Time) seaState {
 		T:              s.t,
 		Revision:       s.revision,
 		Peers:          make([]seaPlayer, 0, len(s.pilots)),
+		Golfwacht:      s.golfwacht,
 		Found:          make([]int, 0, len(s.found)),
 		Round:          s.round,
 		Rescued:        s.rescued,
