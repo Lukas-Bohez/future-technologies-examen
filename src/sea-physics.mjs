@@ -13,12 +13,29 @@ export function waterUnderDrone(x,z,t,scale=1) {
     wave(x-dx,z+dz,t),wave(x+dx,z+dz,t));
 }
 export const hullDepth=.24;
+export function returnToDeck(p,dt,t) {
+  const distance=Math.hypot(p.x,p.z);
+  if(distance>5*dt){
+    advancePilot(p,{x:-p.x/distance*5/7,z:-p.z/distance*5/7,y:0},dt,t);
+    return false;
+  }
+  p.x=p.z=0;
+  const deck=wave(0,0,t)+.8;
+  p.y=Math.max(deck,p.y-dt*.8);
+  p.gap=Math.max(0,p.y-seaFloorAtPilot(p,t));
+  p.warning=false;
+  return p.y===deck;
+}
+
+function seaFloorAtPilot(p,t){
+  return waterUnderDrone(p.x,p.z,t)+hullDepth;
+}
 export function advancePilot(p, input, dt, t) {
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
   const len=Math.max(1,Math.hypot(input.x,input.z));
   p.x=clamp(p.x+input.x/len*dt*7,-24,24);
   p.z=clamp(p.z+input.z/len*dt*7,-24,24);
-  const floor=waterUnderDrone(p.x,p.z,t)+hullDepth;
+  const floor=seaFloorAtPilot(p,t);
   const requested=clamp(p.y+input.y*dt*4,-4,18);
   p.warning=requested-floor<clearance+.65;
   p.y=Math.max(requested,floor+clearance);

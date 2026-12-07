@@ -1,4 +1,4 @@
-import {advancePilot,wave,tile,clearance,waterUnderDrone,hullDepth} from './sea-physics.mjs';
+import {advancePilot,returnToDeck,wave,tile,clearance,waterUnderDrone,hullDepth} from './sea-physics.mjs';
 const el=id=>document.getElementById(id);
 function launch(B){
   if(!B)throw Error('Babylon.js kon niet laden. Controleer je internetverbinding en herlaad.');
@@ -41,10 +41,11 @@ function launch(B){
   const fleetMat=material('Zwerm','#c0d8c8');agent.material=fleetMat;
   const mark=box('Alarmlicht',.48,.3,.45,material('Lamp','#fff29a'));mark.parent=pilot;mark.position.y=.36;
   const pad=box('Drijvend dek',3,.5,3,material('Dek','#cfac72'));
-  let state='dek',t=0,p,matrices,agents=0;
+  let state='dek',t=0,p,matrices,agents=0,fault='';
   const keys=new Set();
   function reset(){
     state='dek';t=0;keys.clear();p={x:0,z:0,y:.6,warning:false,gap:.6};
+    fault='';
     agents=Number(el('size').value)-1;matrices=new Float32Array(agents*16);
     for(let i=0;i<agents;i++)identity(matrices,i,0,0,0);
     agent.thinInstanceSetBuffer('matrix',matrices,16,false);
@@ -62,10 +63,17 @@ function launch(B){
   function order(action){
     if(!online)return;
     if(pending?.action==='stop')return;
-    pending={action,n:Number(el('size').value),revision};
+    pending={action,n:Number(el('size').value),revision,fault:el('sea-fault').value};
   }
   function stop(){if(shared)order('stop');else halt();}
   el('kill').onclick=stop;
+  el('trigger-fault').onclick=()=>{
+    if(state!=='vlucht')return;
+    if(shared){order('fault');return;}
+    fault=el('sea-fault').value;
+    state=fault==='telemetrie'?'onbekend':'terugkeer';
+    keys.clear();
+  };
   el('again').onclick=el('size').onchange=()=>shared?order('reset'):reset();
   el('fly').onclick=()=>{if(state!=='dek')return;canvas.focus();if(shared){order('start');return;}state='vlucht';p.y=4;el('size').disabled=true;el('fly').disabled=true;};
   const bindings={ArrowUp:'voor',KeyW:'voor',ArrowDown:'achter',KeyS:'achter',ArrowLeft:'links',KeyA:'links',ArrowRight:'rechts',KeyD:'rechts',KeyE:'omhoog',KeyQ:'omlaag'};
@@ -83,13 +91,15 @@ function launch(B){
     b.onlostpointercapture=()=>keys.delete(key);
   }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const daylight=B.Color4.FromHexString('#b1d5d4ff');
+  const overcast=B.Color4.FromHexString('#738694ff');
   reset();
   function receive(f){
     if(revision!==f.Revision||f.Mode!=='vlucht')operator=false;
     revision=f.Revision;
     if(agents!==f.N-1){el('size').value=String(f.N);reset();}
     el('size').value=String(f.N);
-    state=f.Mode;t=f.T;p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning};
+    state=f.Mode;t=f.T;fault=f.Fault||'';p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning};
     el('size').disabled=el('fly').disabled=state!=='dek';
     const role=operator?'Piloot':'Meekijker';
     el('log').textContent=state==='verbinding weg'?'Pilootverbinding weg. Oefening vergrendeld.':
@@ -123,11 +133,14 @@ function launch(B){
   discover();
   engine.runRenderLoop(()=>{
     const dt=Math.min(.06,engine.getDeltaTime()/1000);
-    if(!shared&&state!=='stil')t+=dt;
+    if(!shared&&['dek','vlucht','terugkeer'].includes(state))t+=dt;
     if(!shared&&state==='vlucht')advancePilot(p,{x:axis('rechts','links'),z:axis('voor','achter'),y:axis('omhoog','omlaag')},dt,t);
+    if(!shared&&state==='terugkeer'&&returnToDeck(p,dt,t))state='geland';
     pad.position.y=wave(0,0,t)+.25;
+    scene.clearColor=fault==='regen'||fault==='wind'?overcast:daylight;
     if(state==='dek'){p.y=pad.position.y+.55;p.gap=p.y-wave(0,0,t);}
     pilot.position.set(p.x,p.y,p.z);
+    pilot.setEnabled(fault!=='telemetrie');
     mark.material.emissiveColor=p.warning?new B.Color3(1,.15,.01):new B.Color3(.15,.55,.3);
     mark.visibility=p.warning&&!reduced.matches&&t%1>.5?.25:1;
     for(let i=0;i<cells;i++){
@@ -147,9 +160,14 @@ function launch(B){
     agent.thinInstanceBufferUpdated('matrix');
     const warning=state==='vlucht'&&p.warning;
     el('alarm').classList.toggle('warn',warning);
-    const label=shared&&!online?'Geen verbinding':state==='verbinding weg'?'Vlucht vergrendeld':state==='stil'?'Noodstop actief':state==='dek'?'Speler op het dek':warning?'Golf dichtbij · hoogtebeveiliging':'Vrije vlucht';
+    el('trigger-fault').disabled=state!=='vlucht'||(shared&&!online);
+    const faults={wind:'Windstoot',regen:'Regenbui',batterij:'Lage batterij'};
+    const labels={'verbinding weg':'Vlucht vergrendeld',stil:'Noodstop actief',dek:'Speler op het dek',
+      terugkeer:(faults[fault]||'Storing')+' · terug naar het dek',geland:'Geland op het dek',
+      onbekend:'Telemetrie weg · positie onbekend'};
+    const label=shared&&!online?'Geen verbinding':labels[state]||(warning?'Golf dichtbij · hoogtebeveiliging':'Vrije vlucht');
     if(el('alarm').textContent!==label)el('alarm').textContent=label;
-    el('meter').textContent=p.gap.toFixed(1).replace('.',',')+' m';
+    el('meter').textContent=fault==='telemetrie'?'—':p.gap.toFixed(1).replace('.',',')+' m';
     scene.render();
   });
   window.addEventListener('resize',()=>engine.resize());

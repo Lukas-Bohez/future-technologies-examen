@@ -6,5 +6,6 @@
 <div class="caption">01 / GOLFBASSIN</div></section>
 <section class="controls"><div><h2>Vluchtbesturing</h2><p>Pijltjes of WASD om te vliegen. E stijgt, Q daalt. Spatie activeert de noodstop.</p>
 <div id="pad" aria-label="Aanraakbesturing"></div></div><div class="ops"><label>Zwerm <select id="size"><option>64</option><option>256</option><option>1000</option></select></label><button id="fly" disabled>Start vlucht</button><button id="kill">■ Noodstop</button><button id="again">Nieuwe oefening</button></div></section>
+<section class="ops" aria-label="Storingsproef"><label>Storing <select id="sea-fault"><option value="wind">Windstoot</option><option value="regen">Regenbui</option><option value="batterij">Lage batterij</option><option value="telemetrie">Drone verdwijnt</option></select></label><button id="trigger-fault" disabled>Activeer storing</button></section>
 <p id="log" role="status">De voxelzee wordt geladen…</p></main>
 <script src="https://cdn.jsdelivr.net/npm/babylonjs@8.0.0/babylon.js" defer></script><script type="module" src="./src/sea.mjs"></script></html>

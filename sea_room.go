@@ -16,10 +16,12 @@ type seaState struct {
 	N               int
 	T, X, Y, Z, Gap float64
 	Warning         bool
+	Fault           string
 	Revision        uint64
 }
 type seaCommand struct {
 	Action, Client string
+	Fault          string
 	N, X, Y, Z     int
 	Revision       uint64
 }
@@ -52,7 +54,7 @@ func (s *seaRoom) advance(now time.Time) {
 	if f.Mode == "vlucht" && now.Sub(s.heartbeat) > 2*time.Second {
 		f.Mode = "verbinding weg"
 	}
-	if f.Mode != "vlucht" && f.Mode != "dek" {
+	if f.Mode != "vlucht" && f.Mode != "dek" && f.Mode != "terugkeer" {
 		return
 	}
 	for elapsed > 0 {
@@ -64,6 +66,24 @@ func (s *seaRoom) advance(now time.Time) {
 		if f.Mode == "dek" {
 			f.Y = seaWave(0, 0, f.T) + .8
 			continue
+		}
+		if f.Mode == "terugkeer" {
+			distance := math.Hypot(f.X, f.Z)
+			if distance <= 5*dt {
+				f.X, f.Z = 0, 0
+				deck := seaWave(0, 0, f.T) + .8
+				f.Y = math.Max(deck, f.Y-.8*dt)
+				f.Gap = math.Max(0, f.Y-seaFloor(0, 0, f.T))
+				f.Warning = false
+				if f.Y == deck {
+					f.Mode = "geland"
+					return
+				}
+				continue
+			}
+			s.input = seaCommand{}
+			f.X -= f.X / distance * 5 * dt
+			f.Z -= f.Z / distance * 5 * dt
 		}
 		dx, dz := float64(s.input.X), float64(s.input.Z)
 		norm := math.Max(1, math.Hypot(dx, dz))
@@ -107,6 +127,20 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		}
 		s.input = c
 		s.heartbeat = now
+	case "fault":
+		if f.Mode != "vlucht" {
+			return false
+		}
+		switch c.Fault {
+		case "wind", "regen", "batterij":
+			f.Mode = "terugkeer"
+		case "telemetrie":
+			f.Mode = "onbekend"
+		default:
+			return false
+		}
+		f.Fault = c.Fault
+		s.input = seaCommand{}
 	default:
 		return false
 	}
