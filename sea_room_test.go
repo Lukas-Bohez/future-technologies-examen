@@ -359,46 +359,58 @@ func TestWereldEnDoelenBlijvenDeterministischEnBinnenChunklimiet(t *testing.T) {
 	}
 }
 
-func TestZenderVerplaatsenDeeltNieuwBereik(t *testing.T) {
+func TestZenderVerplaatsenGeldtEnkelVoorDeEigenDroneEnOndergrond(t *testing.T) {
 	now := time.Now()
 	s := newSea(now)
 	if !s.takeoff("piloot01", now) || !s.takeoff("piloot02", now) {
 		t.Fatal("opstijgen geweigerd")
 	}
-	pilot := s.pilots["piloot01"]
-	pilot.X, pilot.Z = 300, 20
-	if !s.apply(seaCommand{Action: "relocate", Client: "piloot01", Revision: s.revision}, now) {
-		t.Fatal("zender verplaatsen geweigerd")
+	a, b := s.pilots["piloot01"], s.pilots["piloot02"]
+	startA, startB := *a.radios, *b.radios
+	command := seaCommand{Action: "relocate", Client: "piloot01", Revision: s.revision}
+	a.X, a.Z = -28, 12
+	b.X, b.Z = 0, 317
+	b.Mode = "terugkeer"
+	if !s.apply(command, now) || a.radios.water != (seaRadioPoint{-28, 12}) || a.radios.land != startA.land {
+		t.Fatal("op open water moet alleen de eigen waterzender verplaatsen")
 	}
-	if s.radioX != pilot.X || s.radioZ != pilot.Z || s.pilots["piloot02"].radioX != s.radioX ||
-		s.pilots["piloot02"].radioZ != s.radioZ {
-		t.Fatal("nieuwe zenderpositie is niet gedeeld")
+	a.X, a.Z = 14, 43
+	if !s.apply(command, now) || a.radios.land != (seaRadioPoint{14, 43}) || a.radios.water != (seaRadioPoint{-28, 12}) {
+		t.Fatal("boven land moet alleen de eigen landzender verplaatsen")
 	}
-	x, z, limited := pilot.limitFlight(s.radioX+350, s.radioZ)
-	if !limited || math.Hypot(x-s.radioX, z-s.radioZ) > seaCoast.Radio.Range+1e-8 {
-		t.Fatal("verplaatst zenderbereik wordt niet toegepast")
+	if *b.radios != startB {
+		t.Fatal("de zenders van de andere piloot zijn gewijzigd")
 	}
-	if frame := s.frame("piloot02", now); frame.RadioX != s.radioX || frame.RadioZ != s.radioZ {
-		t.Fatal("frame deelt de nieuwe zenderpositie niet")
+	if _, _, limited := a.limitFlight(14, 360); limited {
+		t.Fatal("de landzender moet het uitgevallen waterbereik opvangen")
+	}
+	if _, _, limited := a.limitFlight(-28, -305); limited {
+		t.Fatal("de waterzender moet het uitgevallen landbereik opvangen")
+	}
+	if _, _, limited := a.limitFlight(14, 370); !limited {
+		t.Fatal("de drone is buiten het bereik van beide zenders")
+	}
+	if f := s.frame("piloot01", now); f.RadioX != -28 || f.RadioZ != 12 || f.LandRadioX != 14 || f.LandRadioZ != 43 {
+		t.Fatal("eerste piloot ontvangt zijn eigen zenders niet")
+	}
+	if f := s.frame("piloot02", now); f.RadioX != startB.water.X || f.RadioZ != startB.water.Z ||
+		f.LandRadioX != startB.land.X || f.LandRadioZ != startB.land.Z {
+		t.Fatal("tweede piloot ontvangt zijn eigen zenders niet")
 	}
 }
 
-func TestZenderVerplaatsenHoudtDekkenEnActievePilotenBinnenBereik(t *testing.T) {
+func TestZenderVerplaatsenHoudtEigenDekBinnenBereik(t *testing.T) {
 	now := time.Now()
 	s := newSea(now)
-	if !s.takeoff("piloot01", now) || !s.takeoff("piloot02", now) {
+	if !s.takeoff("piloot01", now) {
 		t.Fatal("opstijgen geweigerd")
 	}
 	command := seaCommand{Action: "relocate", Client: "piloot01", Revision: s.revision}
-	pilot, other := s.pilots["piloot01"], s.pilots["piloot02"]
-	pilot.X, pilot.Z = 315, 20
-	if s.apply(command, now) || s.radioX != seaCoast.Radio.X || s.radioZ != seaCoast.Radio.Z {
-		t.Fatal("verplaatsing laat een startdek buiten bereik")
-	}
-	pilot.X, pilot.Z, other.X, other.Z = 300, 20, -40, 20
-	other.Mode = "terugkeer"
-	if s.apply(command, now) || other.radioX != seaCoast.Radio.X || other.radioZ != seaCoast.Radio.Z {
-		t.Fatal("verplaatsing laat een terugkerende drone buiten bereik")
+	pilot := s.pilots["piloot01"]
+	start := *pilot.radios
+	pilot.X, pilot.Z = 320, 20
+	if s.apply(command, now) || *pilot.radios != start {
+		t.Fatal("verplaatsing laat het eigen startdek buiten bereik")
 	}
 }
 

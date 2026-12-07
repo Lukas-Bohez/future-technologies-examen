@@ -2,7 +2,7 @@ import {
   advancePilot, crossedRing, returnToDeck, wave, tile, surface, terrainUnderDrone, rescuePhotoScore, clearance, warningClearance,
 } from './sea-physics.mjs';
 import {COCKPIT_FAR,COCKPIT_FOV,PHOTO_RANGE,cockpitPose,cockpitScore} from './sea-camera.mjs';
-import {buildCoast,coastHeight,COAST_BOUNDS,flightBlocked,LABEL,RADIO,SEARCH_SITES,SHORE_Z,needsHelp,setRadioPosition,setWorldSeed} from './coast.mjs';
+import {buildCoast,coastHeight,COAST_BOUNDS,defaultRadios,flightBlocked,LABEL,RADIO,SEARCH_SITES,SHORE_Z,needsHelp,setWorldSeed} from './coast.mjs';
 import {DEFAULT_WORLD_SEED} from './procedural-world.mjs';
 import {ACTIVE_OBJECTIVES,spawnRescueObjective,spawnRingObjective} from './world-objectives.mjs';
 import {buildWorldChunks} from './world-chunks.mjs';
@@ -104,15 +104,21 @@ function launch(B) {
   antenna.material=buoy;antenna.position.set(RADIO.x,3.55,RADIO.z);
   const beacon=B.MeshBuilder.CreateSphere('Zendlicht',{diameter:.52,segments:12},scene);
   beacon.material=buoyLamp;beacon.position.set(RADIO.x,3.94,RADIO.z);
-  let radioPosition={x:RADIO.x,z:RADIO.z};
+  const landRadioMat=material('Landzender blauw','#77b6da','#1a3851');
+  const landRadioBase=box('Landzender voet',1.25,.25,1.25,landRadioMat);
+  const landRadioMast=box('Landzender mast',.18,2.9,.18,buoyWhite,0,1.4);
+  const landRadioAntenna=box('Landzender antenne',1.25,.15,.15,landRadioMat,0,2.8);
+  const landRadioLight=box('Landzender licht',.27,.28,.27,buoyLamp,0,3.04);
+  for(const part of [landRadioMast,landRadioAntenna,landRadioLight])part.parent=landRadioBase;
   function updateRadio(){
-    setRadioPosition(radioPosition.x,radioPosition.z);
-    const base=Math.max(coastHeight(radioPosition.x,radioPosition.z),waveAt(radioPosition.x,radioPosition.z,t));
-    float.position.set(radioPosition.x,base+.15,radioPosition.z);
-    collar.position.set(radioPosition.x,base+.53,radioPosition.z);
-    mast.position.set(radioPosition.x,base+2.16,radioPosition.z);
-    antenna.position.set(radioPosition.x,base+3.55,radioPosition.z);
-    beacon.position.set(radioPosition.x,base+3.94,radioPosition.z);
+    const {water,land}=p.radios;
+    const base=waveAt(water.x,water.z,t);
+    float.position.set(water.x,base+.15,water.z);
+    collar.position.set(water.x,base+.53,water.z);
+    mast.position.set(water.x,base+2.16,water.z);
+    antenna.position.set(water.x,base+3.55,water.z);
+    beacon.position.set(water.x,base+3.94,water.z);
+    landRadioBase.position.set(land.x,coastHeight(land.x,land.z)+.125,land.z);
   }
   function initTiles(name, tiles, draw) {
     const matrices = new Float32Array(tiles.length*16), colors = new Float32Array(tiles.length*4);
@@ -290,10 +296,10 @@ function launch(B) {
     return [...targets.filter(item=>item.id!==excludeTarget),...objectiveRings.filter(item=>item.id!==excludeRing)];
   }
   function objectiveOptions(id,serial,focusX,focusZ,active){
-    return {seed:worldSeed,id,serial,focusX,focusZ,active,radio:{...radioPosition,range:RADIO.range},
+    return {seed:worldSeed,id,serial,focusX,focusZ,active,radio:RADIO,
       groundAt:(x,z)=>coastHeight(x,z),blockedAt:(x,y,z)=>flightBlocked(x,y,z)};
   }
-  function resetObjectives(focusX=radioPosition.x,focusZ=radioPosition.z){
+  function resetObjectives(focusX=RADIO.x,focusZ=RADIO.z){
     targets=[];objectiveRings=[];objectiveSerial=0;ringsCollected=0;
     for(let id=1;id<=ACTIVE_OBJECTIVES;id++){
       const serial=++objectiveSerial;
@@ -376,7 +382,7 @@ function launch(B) {
     walkers=beachVisitors();visitors.dispose();visitors=buildVisitors(B,scene,walkers);
     agents=0;lastWorldUpdate=0;
     search=null;lastSearchSector='';
-    p={x:0,z:0,y:.8,gap:.8};
+    p={x:0,z:0,y:.8,gap:.8,radios:defaultRadios()};
     swarm(Number(el('size').value));
     showFound([]);
     el('photo-preview').hidden=true;
@@ -415,9 +421,10 @@ function launch(B) {
       say('Vlieg dichter bij je dek om de zender te verplaatsen.');
       return;
     }
-    radioPosition={x:p.x,z:p.z};
+    const medium=Number.isFinite(coastHeight(p.x,p.z))?'land':'water';
+    p.radios[medium]={x:p.x,z:p.z};
     updateRadio();
-    say('Zender verplaatst. Je bereik is opnieuw gecentreerd.');
+    say(medium==='land'?'Je landzender is verplaatst.':'Je waterzender is verplaatst.');
   }
   function refreshCockpit(){
     const eye=cockpitPose(shown);
@@ -607,10 +614,9 @@ function launch(B) {
       setWorldSeed(worldSeed);
       worldChunks.clear();
     }
-    if(Number.isFinite(f.RadioX)&&Number.isFinite(f.RadioZ)){
-      radioPosition={x:f.RadioX,z:f.RadioZ};
-      updateRadio();
-    }
+    const radios=defaultRadios();
+    if(Number.isFinite(f.RadioX)&&Number.isFinite(f.RadioZ))radios.water={x:f.RadioX,z:f.RadioZ};
+    if(Number.isFinite(f.LandRadioX)&&Number.isFinite(f.LandRadioZ))radios.land={x:f.LandRadioX,z:f.LandRadioZ};
     if(revision!==f.Revision){
       revision=f.Revision;keys.clear();
       if(f.Mode==='dek'){cameraSnap=true;el('photo-preview').hidden=true;}
@@ -631,7 +637,7 @@ function launch(B) {
     if(stopReason)say('Noodstop: '+stopReason+'. Start een nieuwe oefening om opnieuw te vliegen.');
     p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,intervening:f.Intervening,alertIn:f.AlertIn,
       ring:f.Ring,course:f.Course,pattern:f.Pattern,assisted:f.Assisted,radioLimit:f.RadioLimit,trafficLimit:f.TrafficLimit,
-      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vy:f.VY||0,vz:f.VZ,dodging:f.Ontwijkt||'',nabij:f.Nabij};
+      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vy:f.VY||0,vz:f.VZ,dodging:f.Ontwijkt||'',nabij:f.Nabij,radios};
     el('size').value=String(f.N);
     latestPeers.splice(0,latestPeers.length,...f.Peers);
     swarm(f.N);
@@ -696,8 +702,10 @@ function launch(B) {
         finishSearch(cmd.exposure);
       }else if(cmd?.action==='search'&&res.ok){
         say('Zoek de groene fles tussen strand en duinen. De verkenner vliegt de kust af.');
+      }else if(cmd?.action==='relocate'&&res.ok){
+        say('Je zender is verplaatst. Je eigen dek blijft binnen bereik.');
       }else if(cmd?.action==='relocate'&&res.status===409&&!stopReason){
-        say('Zender blijft staan. Alle dekken en actieve drones moeten binnen het bereik blijven.');
+        say('Vlieg dichter bij je eigen dek om de zender te verplaatsen.');
       }else if(cmd&&res.status===409&&!stopReason){
         // Bij een noodstop blijft de reden staan: elke geweigerde stuurbeweging zou ze anders wegvegen.
         say('Opdracht geweigerd. Controleer de huidige vluchtstatus.');
@@ -919,8 +927,8 @@ function launch(B) {
     if(el('alarm').textContent!==label)el('alarm').textContent=label;
     const meter=fault==='telemetrie'?'—':p.gap.toFixed(1).replace('.',',')+' m';
     if(el('meter').textContent!==meter)el('meter').textContent=meter;
-    const signal=Math.max(0,Math.round(100*(1-Math.hypot(p.x-radioPosition.x,p.z-radioPosition.z)/RADIO.range)));
-    const radio='Zender '+signal+'%';
+    const signal=({x,z})=>Math.max(0,Math.round(100*(1-Math.hypot(p.x-x,p.z-z)/RADIO.range)));
+    const radio='Water '+signal(p.radios.water)+'% · Land '+signal(p.radios.land)+'%';
     if(el('radio').textContent!==radio)el('radio').textContent=radio;
     const weatherText=!badWeather?'Rustig weer':weather.Kind==='regen'?'Regen · vertrek geblokkeerd':'Windstoot · vertrek geblokkeerd';
     if(el('weather').textContent!==weatherText)el('weather').textContent=weatherText;
@@ -930,6 +938,8 @@ function launch(B) {
     el('fly').disabled=connecting||badWeather||state!=='dek'||(shared&&(!online||starting||latestPeers.length>=8));
     setVoiceEnabled(state==='vlucht'&&(!shared||online)&&pending?.action!=='stop'&&sending?.action!=='stop');
     el('relocate-radio').disabled=connecting||state!=='vlucht'||(shared&&!online)||pending?.action==='relocate'||sending?.action==='relocate';
+    const radioLabel='Verzet '+(Number.isFinite(coastHeight(p.x,p.z))?'landzender':'waterzender')+' hier';
+    if(el('relocate-radio').textContent!==radioLabel)el('relocate-radio').textContent=radioLabel;
     el('size').disabled=shared?!canReset:state!=='dek';
     el('again').disabled=shared&&!canReset;
     el('trigger-fault').disabled=state!=='vlucht'||(shared&&!online);

@@ -25,7 +25,7 @@ De autonome drones verkennen de kust. Civiele drones maken plaats voor de reddin
 
 De hoogtewaarschuwing kijkt tot 1,5 seconde vooruit. Ze projecteert de huidige snelheid en berekent de golf- en terreinhoogte onder het voorspelde pad. De waarschuwing toont de geschatte tijd tot de dalingsgrens. Bij het bereiken van de grens houdt de simulator de drone op veilige hoogte.
 
-De kust loopt door naar nieuwe gebieden met terrein en obstakels. De zendboei bepaalt de vlieggrens. Je ziet het resterende bereik op het scherm. Bij het verplaatsen van de zender moeten de landingsdekken en actieve spelers binnen bereik blijven.
+De kust loopt door naar nieuwe gebieden met terrein en obstakels. Elke speler heeft een eigen oranje waterboei en een blauwe landzender. De drone gebruikt automatisch het sterkste van beide signalen. **Verzet zender hier** verplaatst de waterboei boven zee of de landzender boven land. Je eigen landingsdek moet binnen bereik van de verplaatste zender blijven.
 
 Vlieg van beide kanten door het midden van een gele hoepel. Na elke geldige passage verschijnt een nieuwe hoepel op een andere plek. In multiplayer delen de spelers de teller. De vlieghulp remt voor stammen, wanden en plafonds. In de grot kun je onder het dak door.
 

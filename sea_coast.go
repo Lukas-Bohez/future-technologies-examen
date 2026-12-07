@@ -65,6 +65,29 @@ func (c seaCoastLayout) limitFlightFrom(x, z, radioX, radioZ float64) (float64, 
 	return radioX + dx*scale, radioZ + dz*scale, scale < 1
 }
 
+type seaRadioPoint struct{ X, Z float64 }
+
+type seaRadios struct {
+	water, land seaRadioPoint
+}
+
+func defaultSeaRadios(slot int) seaRadios {
+	x := seaCoast.Radio.X + 3*float64(max(0, slot))
+	return seaRadios{
+		water: seaRadioPoint{x, seaCoast.Radio.Z},
+		land:  seaRadioPoint{x, seaCoast.Shore + 4},
+	}
+}
+
+func (r seaRadios) limitFlight(x, z float64) (float64, float64, bool) {
+	// De drone gebruikt de sterkste van zijn eigen twee verbindingen.
+	radio := r.water
+	if math.Hypot(x-r.land.X, z-r.land.Z) < math.Hypot(x-r.water.X, z-r.water.Z) {
+		radio = r.land
+	}
+	return seaCoast.limitFlightFrom(x, z, radio.X, radio.Z)
+}
+
 func worldSeedOrDefault(seed []uint32) uint32 {
 	if len(seed) > 0 {
 		return seed[0]

@@ -41,7 +41,7 @@ export function returnToDeck(p,dt,t,people=PEOPLE,waveAt=wave,speed=5) {
     if(p.y<9.5&&p.z>60&&p.z<72&&Math.abs(p.x)<3){dx=-p.x*.75;dz=59-p.z;}
     const heading=Math.atan2(dx,dz), remaining=Math.hypot(dx,dz);
     const step=Math.min(speed*dt,remaining), lookahead=Math.min(remaining,speed*.5);
-    const ahead=limitFlight(p.x+Math.sin(heading)*lookahead,p.z+Math.cos(heading)*lookahead);
+    const ahead=limitFlight(p.x+Math.sin(heading)*lookahead,p.z+Math.cos(heading)*lookahead,p.radios);
     const lift=Math.min(COAST_CEILING,p.y+2*dt);
     if(flightBlocked(ahead.x,p.y,ahead.z)&&lift>p.y&&!flightBlocked(p.x,Math.min(COAST_CEILING,p.y+1),p.z)){
       p.y=lift;
@@ -49,7 +49,7 @@ export function returnToDeck(p,dt,t,people=PEOPLE,waveAt=wave,speed=5) {
     }else{
       let moved=false;
       for(const angle of [0,.8,-.8,1.4,-1.4]){
-        const {x,z}=limitFlight(p.x+Math.sin(heading+angle)*step,p.z+Math.cos(heading+angle)*step);
+        const {x,z}=limitFlight(p.x+Math.sin(heading+angle)*step,p.z+Math.cos(heading+angle)*step,p.radios);
         if(flightBlocked(x,p.y,z))continue;
         p.vx=(x-p.x)/dt;p.vz=(z-p.z)/dt;
         if(Math.hypot(p.vx,p.vz)>.05)p.yaw=Math.atan2(p.vx,p.vz);
@@ -88,7 +88,7 @@ export function clearanceForecast(p,t,people,waveAt=wave) {
   const tilt=.86*(Math.abs(Math.sin(p.pitch))+Math.abs(Math.sin(p.roll)));
   for(let step=1;step<=12;step++){
     const seconds=step*.125;
-    const {x,z}=limitFlight(p.x+p.vx*seconds,p.z+p.vz*seconds);
+    const {x,z}=limitFlight(p.x+p.vx*seconds,p.z+p.vz*seconds,p.radios);
     const y=Math.min(COAST_CEILING,p.y+p.vy*seconds);
     const future=t+seconds;
     const floor=Math.max(terrainUnderDrone(x,z,future,1,p.y,waveAt),personFloor(x,z,future,waveAt,people))+hullDepth+tilt;
@@ -162,7 +162,7 @@ export function advancePilot(p, input, dt, t, people=PEOPLE,traffic=[],waveAt=wa
   p.dodging=avoidHazards(p,t,weight);
   if(p.dodging)p.assisted=true;
   const previous={x:p.x,y:p.y,z:p.z};
-  const next=limitFlight(p.x+p.vx*dt,p.z+p.vz*dt);
+  const next=limitFlight(p.x+p.vx*dt,p.z+p.vz*dt,p.radios);
   p.x=next.x;p.z=next.z;p.radioLimit=next.limited;
   if(p.radioLimit)p.vx=p.vz=0;
   let requested=clamp(p.y+p.vy*dt,-4,COAST_CEILING);

@@ -83,7 +83,7 @@ func (s *seaRoom) activeObjectivePoints(excludeTarget, excludeRing int) []object
 func (s *seaRoom) spawnTarget(id int, serial uint32, focusX, focusZ, availableAt float64, active []objectivePoint) (seaTarget, bool) {
 	for attempt := 0; attempt < objectiveSearchAttempts; attempt++ {
 		point, _ := objectiveCandidate(s.seed, int(serial), attempt, focusX, focusZ)
-		if math.Hypot(point.X-focusX, point.Z-focusZ) > 160 || !objectivePlacementAllowed(point, active, s.radioX, s.radioZ) {
+		if math.Hypot(point.X-focusX, point.Z-focusZ) > 160 || !objectivePlacementAllowed(point, active, seaCoast.Radio.X, seaCoast.Radio.Z) {
 			continue
 		}
 		ground := seaCoast.ground(point.X, point.Z, s.seed)
@@ -116,7 +116,7 @@ func (s *seaRoom) spawnTarget(id int, serial uint32, focusX, focusZ, availableAt
 func (s *seaRoom) spawnRing(id int, serial uint32, focusX, focusZ float64, active []objectivePoint) (seaObjectiveRing, bool) {
 	for attempt := 0; attempt < objectiveSearchAttempts; attempt++ {
 		point, roll := objectiveCandidate(s.seed, int(serial), attempt, focusX, focusZ)
-		if math.Hypot(point.X-focusX, point.Z-focusZ) > 160 || !objectivePlacementAllowed(point, active, s.radioX, s.radioZ) {
+		if math.Hypot(point.X-focusX, point.Z-focusZ) > 160 || !objectivePlacementAllowed(point, active, seaCoast.Radio.X, seaCoast.Radio.Z) {
 			continue
 		}
 		ground := seaCoast.ground(point.X, point.Z, s.seed)
@@ -142,7 +142,7 @@ func (s *seaRoom) replaceTarget(id int, focusX, focusZ float64) bool {
 		active := s.activeObjectivePoints(id, 0)
 		replacement, ok := s.spawnTarget(id, serial, focusX, focusZ, s.t, active)
 		if !ok {
-			replacement, ok = s.spawnTarget(id, serial, s.radioX, s.radioZ, s.t, active)
+			replacement, ok = s.spawnTarget(id, serial, seaCoast.Radio.X, seaCoast.Radio.Z, s.t, active)
 		}
 		if !ok {
 			return false
@@ -169,7 +169,7 @@ func (s *seaRoom) replaceRing(id int, focusX, focusZ float64) bool {
 		active := s.activeObjectivePoints(0, id)
 		replacement, ok := s.spawnRing(id, serial, focusX, focusZ, active)
 		if !ok {
-			replacement, ok = s.spawnRing(id, serial, s.radioX, s.radioZ, active)
+			replacement, ok = s.spawnRing(id, serial, seaCoast.Radio.X, seaCoast.Radio.Z, active)
 		}
 		if !ok {
 			return false
@@ -188,7 +188,7 @@ func (s *seaRoom) resetObjectives() {
 	s.objectiveSerial = 0
 	for id := 1; id <= activeObjectives; id++ {
 		s.objectiveSerial++
-		target, ok := s.spawnTarget(id, s.objectiveSerial, s.radioX, s.radioZ, s.t, s.activeObjectivePoints(0, 0))
+		target, ok := s.spawnTarget(id, s.objectiveSerial, seaCoast.Radio.X, seaCoast.Radio.Z, s.t, s.activeObjectivePoints(0, 0))
 		if !ok {
 			panic("geen vrije plaats voor de reddingsdoelen")
 		}
@@ -196,7 +196,7 @@ func (s *seaRoom) resetObjectives() {
 	}
 	for id := 1; id <= activeObjectives; id++ {
 		s.objectiveSerial++
-		ring, ok := s.spawnRing(id, s.objectiveSerial, s.radioX, s.radioZ, s.activeObjectivePoints(0, 0))
+		ring, ok := s.spawnRing(id, s.objectiveSerial, seaCoast.Radio.X, seaCoast.Radio.Z, s.activeObjectivePoints(0, 0))
 		if !ok {
 			panic("geen vrije plaats voor de hoepels")
 		}

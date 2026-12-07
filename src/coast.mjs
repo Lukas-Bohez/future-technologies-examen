@@ -15,7 +15,6 @@ const LAND = { minX: -38, maxX: 38, minZ: SHORE_Z, maxZ: 76 };
 export const COAST_BOUNDS = { minX: LAND.minX, maxX: LAND.maxX, minZ: -36, maxZ: LAND.maxZ };
 export const COAST_CEILING = 26;
 export const RADIO = Object.freeze({x:0,z:20,range:320});
-let radioPosition={x:RADIO.x,z:RADIO.z};
 let worldSeed=DEFAULT_WORLD_SEED;
 const generatedSolids=new Map();
 
@@ -28,18 +27,19 @@ export function currentWorldSeed(){
   return worldSeed;
 }
 
-export function setRadioPosition(x,z){
-  if(Number.isFinite(x)&&Number.isFinite(z))radioPosition={x,z};
+export function defaultRadios(){
+  return {water:{x:RADIO.x,z:RADIO.z},land:{x:RADIO.x,z:SHORE_Z+4}};
 }
 
-export function currentRadioPosition(){
-  return radioPosition;
-}
-
-export function limitFlight(x,z){
-  const distance=Math.hypot(x-radioPosition.x,z-radioPosition.z);
+export function limitFlight(x,z,radios){
+  let radio=radios?.water??RADIO;
+  let distance=Math.hypot(x-radio.x,z-radio.z);
+  if(radios){
+    const landDistance=Math.hypot(x-radios.land.x,z-radios.land.z);
+    if(landDistance<distance){radio=radios.land;distance=landDistance;}
+  }
   const scale=Math.min(1,RADIO.range/Math.max(distance,.001));
-  return {x:radioPosition.x+(x-radioPosition.x)*scale,z:radioPosition.z+(z-radioPosition.z)*scale,limited:scale<1};
+  return {x:radio.x+(x-radio.x)*scale,z:radio.z+(z-radio.z)*scale,limited:scale<1};
 }
 export const LIGHTHOUSE = { x: -30, z: 42, height: 15 };
 /** Open plek in het bos waar een wandelaar verdwaald is. */

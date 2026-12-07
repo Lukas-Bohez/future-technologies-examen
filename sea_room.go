@@ -61,6 +61,8 @@ type seaState struct {
 	Seed           uint32
 	RadioX         float64
 	RadioZ         float64
+	LandRadioX     float64
+	LandRadioZ     float64
 	Targets        []seaTarget
 	Rings          []seaObjectiveRing
 	RingsCollected int
@@ -95,8 +97,7 @@ type seaPilot struct {
 	seaPlayer
 	input               seaCommand
 	vx, vy, vz          float64
-	radioX, radioZ      float64
-	hasRadio            bool
+	radios              *seaRadios
 	courseNext          float64
 	turnRemaining       float64
 	heartbeat, lastSeen time.Time
@@ -117,8 +118,6 @@ type seaRoom struct {
 	roundAt         float64
 	n               int
 	t               float64
-	radioX          float64
-	radioZ          float64
 	revision        uint64
 	stopped         bool
 	reden           string
@@ -149,7 +148,7 @@ func redenTekst(s string) string {
 }
 
 func newSea(now time.Time) *seaRoom {
-	s := &seaRoom{seed: defaultWorldSeed, radioX: seaCoast.Radio.X, radioZ: seaCoast.Radio.Z,
+	s := &seaRoom{seed: defaultWorldSeed,
 		pilots: make(map[string]*seaPilot), found: make(map[int]bool), n: 6, last: now, round: 1, golfwacht: -1}
 	s.resetObjectives()
 	return s
@@ -190,8 +189,8 @@ func (p *seaPilot) snapshot(t float64, seed ...uint32) seaPlayer {
 }
 
 func (p *seaPilot) limitFlight(x, z float64) (float64, float64, bool) {
-	if p.hasRadio {
-		return seaCoast.limitFlightFrom(x, z, p.radioX, p.radioZ)
+	if p.radios != nil {
+		return p.radios.limitFlight(x, z)
 	}
 	return seaCoast.limitFlight(x, z)
 }
@@ -518,6 +517,7 @@ func (s *seaRoom) takeoff(client string, now time.Time) bool {
 	slot, x, z := s.availableDeck()
 	floor := seaFloor(x, 4, z, s.t, 0, 0, s.people, s.weather, s.seed)
 	y := math.Max(4, floor+seaBegrenzer)
+	radios := defaultSeaRadios(slot)
 	s.pilots[client] = &seaPilot{
 		seaPlayer: seaPlayer{
 			seaPose: seaPose{Mode: "vlucht", X: x, Y: y, Z: z, Gap: y - floor},
@@ -529,9 +529,7 @@ func (s *seaRoom) takeoff(client string, now time.Time) bool {
 		},
 		heartbeat: now,
 		lastSeen:  now,
-		radioX:    s.radioX,
-		radioZ:    s.radioZ,
-		hasRadio:  true,
+		radios:    &radios,
 	}
 	return true
 }
@@ -619,18 +617,15 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 			pilot.turnRemaining = math.Pi
 		}
 	case "relocate":
-		// Alle dekken, ook die van spelers die nog moeten starten, blijven bereikbaar.
-		if math.Hypot(pilot.X, pilot.Z) > seaCoast.Radio.Range-seaDeckRadius {
+		// Elk van de twee dekkingsgebieden omvat het eigen landingsdek.
+		if math.Hypot(pilot.X-pilot.HomeX, pilot.Z-pilot.HomeZ) > seaCoast.Radio.Range {
 			return false
 		}
-		for _, other := range s.pilots {
-			if other.active() && math.Hypot(other.X-pilot.X, other.Z-pilot.Z) > seaCoast.Radio.Range {
-				return false
-			}
-		}
-		s.radioX, s.radioZ = pilot.X, pilot.Z
-		for _, other := range s.pilots {
-			other.radioX, other.radioZ, other.hasRadio = s.radioX, s.radioZ, true
+		position := seaRadioPoint{pilot.X, pilot.Z}
+		if math.IsInf(seaCoast.ground(position.X, position.Z, s.seed), -1) {
+			pilot.radios.water = position
+		} else {
+			pilot.radios.land = position
 		}
 	case "search":
 		if s.search.Site != "" && !s.search.Found {
@@ -680,14 +675,13 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 }
 
 func (s *seaRoom) frame(client string, now time.Time) seaState {
-	_, x, z := s.availableDeck()
+	slot, x, z := s.availableDeck()
+	radios := defaultSeaRadios(slot)
 	f := seaState{
 		seaPlayer: seaPlayer{seaPose: seaPose{Mode: "dek", X: x, Y: s.weather.wave(x, z, s.t) + .8, Z: z, Gap: .8},
 			Slot: -1, HomeX: x, HomeZ: z},
 		N:              s.n,
 		Seed:           s.seed,
-		RadioX:         s.radioX,
-		RadioZ:         s.radioZ,
 		Targets:        append([]seaTarget(nil), s.people...),
 		Rings:          append([]seaObjectiveRing(nil), s.rings...),
 		RingsCollected: s.ringsCollected,
@@ -714,10 +708,13 @@ func (s *seaRoom) frame(client string, now time.Time) seaState {
 		if id == client {
 			pilot.lastSeen = now
 			f.seaPlayer = pilot.snapshot(s.t, s.seed)
+			radios = *pilot.radios
 		} else {
 			f.Peers = append(f.Peers, pilot.snapshot(s.t, s.seed))
 		}
 	}
+	f.RadioX, f.RadioZ = radios.water.X, radios.water.Z
+	f.LandRadioX, f.LandRadioZ = radios.land.X, radios.land.Z
 	for _, target := range s.people {
 		if s.found[target.ID] {
 			f.Found = append(f.Found, target.ID)
