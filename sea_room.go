@@ -242,24 +242,8 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 		return
 	}
 	if p.Mode == "terugkeer" {
-		p.AlertIn, p.Intervening = 0, false
-		p.Pitch, p.Roll = 0, 0
-		p.vx, p.vy, p.vz = 0, 0, 0
-		dx, dz := p.HomeX-p.X, p.HomeZ-p.Z
-		distance := math.Hypot(dx, dz)
-		speed := 5 - 1.6*weather.strength(t)
-		if distance <= speed*dt {
-			p.X, p.Z = p.HomeX, p.HomeZ
-			deck := weather.wave(p.X, p.Z, t) + .8
-			p.Y = math.Max(deck, p.Y-.8*dt)
-			p.Gap = math.Max(0, p.Y-seaFloor(p.X, p.Y, p.Z, t, 0, 0, people, weather))
-			p.Warning = false
-			if p.Y == deck {
-				p.Mode = "geland"
-			}
-			return
-		}
-		p.returnStep(dx, dz, dt, speed)
+		p.returnToDeck(dt, t, people, weather)
+		return
 	}
 	dx, dz := p.input.X, p.input.Z
 	norm := math.Max(1, math.Hypot(dx, dz))
@@ -273,20 +257,17 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 	p.vz += ((forward*cos-side*sin)*7 - p.vz) * weight
 	p.vy += (p.input.Y*4 - p.vy) * weight
 	previous := p.seaPose
-	p.Ontwijkt = ""
-	if p.Mode == "vlucht" {
-		p.assistForest(weight)
-		// Ballonnen en meeuwen: de stuurhulp wijkt zelf uit, daarna gelden de hoogtegrenzen nog.
-		if p.Ontwijkt = p.avoidHazards(t, weight); p.Ontwijkt != "" {
-			p.Assisted = true
-		}
+	p.assistForest(weight)
+	// Ballonnen en meeuwen: de stuurhulp wijkt zelf uit, daarna gelden de hoogtegrenzen nog.
+	if p.Ontwijkt = p.avoidHazards(t, weight); p.Ontwijkt != "" {
+		p.Assisted = true
 	}
 	p.X, p.Z, p.RadioLimit = seaCoast.limitFlight(p.X+p.vx*dt, p.Z+p.vz*dt)
 	if p.RadioLimit {
 		p.vx, p.vz = 0, 0
 	}
 	requested := math.Min(seaCoast.Ceiling, p.Y+p.vy*dt)
-	if seaCoast.blocked(p.X, requested, p.Z) && p.Mode == "vlucht" {
+	if seaCoast.blocked(p.X, requested, p.Z) {
 		if !seaCoast.blocked(p.X, previous.Y, p.Z) {
 			requested, p.vy = previous.Y, 0
 		} else {
@@ -302,17 +283,13 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 	p.Intervening = requested < floor+seaBegrenzer
 	p.Y = math.Max(requested, floor+seaBegrenzer)
 	p.Gap = p.Y - floor
-	if p.Mode == "vlucht" && !p.Intervening {
+	if !p.Intervening {
 		p.AlertIn = p.clearanceForecast(t, people, weather)
 	} else {
 		p.AlertIn = 0
 	}
-	if p.Mode == "vlucht" {
-		p.voorspelGolf(t, people, weather)
-	} else {
-		p.Kam, p.Voorspeld, p.TotKam = 0, 0, 0
-	}
-	if p.Mode == "vlucht" && p.Ring < len(seaCoast.Rings) && seaCoast.ringForCourse(p.Ring, p.Pattern).crossed(previous, p.seaPose) {
+	p.voorspelGolf(t, people, weather)
+	if p.Ring < len(seaCoast.Rings) && seaCoast.ringForCourse(p.Ring, p.Pattern).crossed(previous, p.seaPose) {
 		p.Ring++
 		if p.Ring == len(seaCoast.Rings) {
 			p.courseNext = t + 3
@@ -320,21 +297,63 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 	}
 }
 
-func (p *seaPilot) returnStep(dx, dz, dt, speed float64) {
-	if p.Y < 9 && p.Z > 60 && p.Z < 72 && math.Abs(p.X) < 3 {
-		dx, dz = -p.X*.75, 60-p.Z
+func (p *seaPilot) returnToDeck(dt, t float64, people []seaTarget, weather seaWeather) {
+	p.AlertIn, p.Intervening, p.Assisted, p.RadioLimit = 0, false, false, false
+	p.Ontwijkt = ""
+	p.Kam, p.Voorspeld, p.TotKam = 0, 0, 0
+	p.Pitch, p.Roll = 0, 0
+	p.vx, p.vy, p.vz = 0, 0, 0
+	dx, dz := p.HomeX-p.X, p.HomeZ-p.Z
+	speed := 5 - 1.6*weather.strength(t)
+	if math.Hypot(dx, dz) <= speed*dt {
+		p.X, p.Z = p.HomeX, p.HomeZ
+		deck := weather.wave(p.X, p.Z, t) + .8
+		p.Y = math.Max(deck, p.Y-.8*dt)
+		p.Gap = math.Max(0, p.Y-seaFloor(p.X, p.Y, p.Z, t, 0, 0, people, weather))
+		p.Warning = false
+		if p.Y == deck {
+			p.Mode = "geland"
+		}
+		return
 	}
+	// Verlaat de grot door zijn opening voordat de drone naar haar dek draait.
+	if p.Y < 9.5 && p.Z > 60 && p.Z < 72 && math.Abs(p.X) < 3 {
+		dx, dz = -p.X*.75, 59-p.Z
+	}
+	p.returnStep(dx, dz, dt, speed)
+	floor := seaFloor(p.X, p.Y, p.Z, t, 0, 0, people, weather)
+	p.Intervening = p.Y < floor+seaBegrenzer
+	p.Warning = p.Y-floor < seaWaarschuwing
+	p.Y = math.Max(p.Y, floor+seaBegrenzer)
+	p.Gap = p.Y - floor
+}
+
+func (p *seaPilot) returnStep(dx, dz, dt, speed float64) {
 	heading := math.Atan2(dx, dz)
-	step := math.Min(speed*dt, math.Hypot(dx, dz))
+	distance := math.Hypot(dx, dz)
+	step := math.Min(speed*dt, distance)
+	lookahead := math.Min(distance, speed*.5)
+	canClimb := math.Min(seaCoast.Ceiling, p.Y+2*dt)
+	canClimbAhead := math.Min(seaCoast.Ceiling, p.Y+1)
+	if x, z, _ := seaCoast.limitFlight(p.X+math.Sin(heading)*lookahead, p.Z+math.Cos(heading)*lookahead); seaCoast.blocked(x, p.Y, z) &&
+		canClimb > p.Y && !seaCoast.blocked(p.X, canClimbAhead, p.Z) {
+		p.Y, p.Assisted = canClimb, true
+		return
+	}
 	for _, detour := range []float64{0, .8, -.8, 1.4, -1.4} {
 		x, z, _ := seaCoast.limitFlight(p.X+math.Sin(heading+detour)*step, p.Z+math.Cos(heading+detour)*step)
 		if !seaCoast.blocked(x, p.Y, z) {
+			p.vx, p.vz = (x-p.X)/dt, (z-p.Z)/dt
+			if math.Hypot(p.vx, p.vz) > .05 {
+				p.Yaw = math.Atan2(p.vx, p.vz)
+			}
 			p.X, p.Z = x, z
+			p.Assisted = detour != 0
 			return
 		}
 	}
-	if y := math.Min(seaCoast.Ceiling, p.Y+2*dt); !seaCoast.blocked(p.X, y, p.Z) {
-		p.Y = y
+	if canClimb > p.Y && !seaCoast.blocked(p.X, canClimb, p.Z) {
+		p.Y, p.Assisted = canClimb, true
 	}
 }
 

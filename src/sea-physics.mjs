@@ -29,22 +29,33 @@ export function terrainUnderDrone(x,z,t,scale=1,flightY=Infinity,waveAt=wave) {
 }
 export const hullDepth=.24;
 export function returnToDeck(p,dt,t,people=PEOPLE,waveAt=wave,speed=5) {
+  if(dt<=0)return false;
   const distance=Math.hypot(p.x,p.z);
   p.pitch=p.roll=0;
-  p.vx=p.vz=0;
+  p.vx=p.vy=p.vz=p.alertIn=0;
+  p.assisted=p.radioLimit=p.intervening=false;
   if(distance>speed*dt){
     let dx=-p.x,dz=-p.z;
-    if(p.y<9&&p.z>60&&p.z<72&&Math.abs(p.x)<3){dx=-p.x*.75;dz=60-p.z;}
-    const heading=Math.atan2(dx,dz), step=Math.min(speed*dt,Math.hypot(dx,dz));
-    let moved=false;
-    for(const angle of [0,.8,-.8,1.4,-1.4]){
-      const {x,z}=limitFlight(p.x+Math.sin(heading+angle)*step,p.z+Math.cos(heading+angle)*step);
-      if(flightBlocked(x,p.y,z))continue;
-      p.x=x;p.z=z;moved=true;
-      break;
-    }
+    if(p.y<9.5&&p.z>60&&p.z<72&&Math.abs(p.x)<3){dx=-p.x*.75;dz=59-p.z;}
+    const heading=Math.atan2(dx,dz), remaining=Math.hypot(dx,dz);
+    const step=Math.min(speed*dt,remaining), lookahead=Math.min(remaining,speed*.5);
+    const ahead=limitFlight(p.x+Math.sin(heading)*lookahead,p.z+Math.cos(heading)*lookahead);
     const lift=Math.min(COAST_CEILING,p.y+2*dt);
-    if(!moved&&!flightBlocked(p.x,lift,p.z))p.y=lift;
+    if(flightBlocked(ahead.x,p.y,ahead.z)&&lift>p.y&&!flightBlocked(p.x,Math.min(COAST_CEILING,p.y+1),p.z)){
+      p.y=lift;
+      p.assisted=true;
+    }else{
+      let moved=false;
+      for(const angle of [0,.8,-.8,1.4,-1.4]){
+        const {x,z}=limitFlight(p.x+Math.sin(heading+angle)*step,p.z+Math.cos(heading+angle)*step);
+        if(flightBlocked(x,p.y,z))continue;
+        p.vx=(x-p.x)/dt;p.vz=(z-p.z)/dt;
+        if(Math.hypot(p.vx,p.vz)>.05)p.yaw=Math.atan2(p.vx,p.vz);
+        p.x=x;p.z=z;moved=true;p.assisted=angle!==0;
+        break;
+      }
+      if(!moved&&lift>p.y&&!flightBlocked(p.x,lift,p.z)){p.y=lift;p.assisted=true;}
+    }
     maintainClearance(p,p.y,t,people,waveAt);
     return false;
   }

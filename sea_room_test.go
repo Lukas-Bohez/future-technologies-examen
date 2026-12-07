@@ -175,6 +175,23 @@ func TestZeeAfbrekenBijStoring(t *testing.T) {
 	}
 }
 
+func TestZeeTerugkeerOntwijktObstakelsZonderHandmatigeInvoer(t *testing.T) {
+	for _, start := range []seaPose{{X: .3, Y: 7, Z: 66}, {X: -35, Y: 7, Z: 47}} {
+		pilot := seaPilot{seaPlayer: seaPlayer{seaPose: start}, input: seaCommand{X: 1, Y: -1, Z: 1, Yaw: -1}}
+		pilot.Mode = "terugkeer"
+		climbed := false
+		for i := 0; i < 2400 && pilot.Mode != "geland"; i++ {
+			pilot.advance(.05, float64(i)*.05, nil, seaWeather{})
+			if seaCoast.blocked(pilot.X, pilot.Y, pilot.Z) || pilot.Pitch != 0 || pilot.Roll != 0 {
+				t.Fatalf("terugkeer volgt geen veilige route: %+v", pilot.seaPose)
+			}
+			climbed = climbed || pilot.Y > start.Y+1
+		}
+		if pilot.Mode != "geland" || pilot.X != 0 || pilot.Z != 0 || climbed != (start.X < 0) {
+			t.Fatalf("onverwachte terugkeer vanaf %+v: %+v", start, pilot.seaPose)
+		}
+	}
+}
 func TestGedeeldeZeeStuurtVolgensDeNeusrichting(t *testing.T) {
 	now := time.Now()
 	s := newSea(now)

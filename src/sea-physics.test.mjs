@@ -32,6 +32,19 @@ test('De automatische terugkeer eindigt op het drijvende dek',()=>{
   }
   assert.fail('Terugkeer niet afgerond');
 });
+test('De automatische terugkeer verlaat de grot en klimt vóór de vuurtoren',()=>{
+  for(const start of [{x:.3,z:66,y:7},{x:-35,z:47,y:7}]){
+    const p={...start};
+    let climbed=false,landed=false;
+    for(let n=0;n<2400&&!landed;n++){
+      landed=returnToDeck(p,.05,n*.05,[],()=>0);
+      assert.equal(flightBlocked(p.x,p.y,p.z),false,JSON.stringify(p));
+      climbed||=p.y>start.y+1;
+    }
+    assert.ok(landed,'de drone moet uitvliegen en landen');
+    assert.equal(climbed,start.x<0);
+  }
+});
 test('De drone vliegt in neusrichting, kantelt en remt geleidelijk af',()=>{
   const p={x:0,z:0,y:8};
   const dt=1/60;
