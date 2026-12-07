@@ -1,67 +1,21 @@
-# Future Technologies – Examen
+# Getij · dronezwerm boven een voxelzee
 
-Lukas Bohez · Howest MCT
+Getij is een Babylon.js-vliegsimulator voor bezoekers van een roboticalabo. Bestuur de oranje drone, daal bewust te laag en kijk hoe de hoogtebeveiliging ingrijpt. Kies 64, 256 of 1.000 toestellen inclusief je eigen drone.
 
-> De examenopdracht staat nog niet in deze repo. Vul eerst **Opdracht** en **Beoordeling** in (issue #1), en pas daarna de rest aan.
+**[Speel de zee-demo](https://lukas-bohez.github.io/future-technologies-examen/ocean.html)** · [Pitch van drie minuten](docs/pitch.md)
 
-## Opdracht
+## Bediening
 
-[Wat moet er gemaakt worden? Plak of vat de opdracht hier samen, met een link naar de bron.]
+Start de vlucht. Vlieg met de pijltjes of WASD. Met Q daal je en met E stijg je. Op een touchscreen kun je de knoppen vasthouden. Bij weinig vrije hoogte knipperen het waarschuwingslampje en de melding. De beweging wordt begrensd tot 1,2 spelmeter boven het wateroppervlak onder het middelpunt van je drone. Spatie bevriest de oefening. Alleen **Nieuwe oefening** heft de noodstop op.
 
-- **Deadline:** [datum en uur]
-- **Indienen via:** [Leho / Teams / mail]
-- **Solo of team:** [ ]
+## Lokaal met Go
 
-## Beoordeling
+Met Go 1.22 of hoger start je vanaf de projectmap met **go run .**. Open http://localhost:4175/ocean.html. De zee gebruikt WebGL en haalt Babylon.js 8.0.0 op via jsDelivr.
 
-| Criterium | Gewicht | Hoe ik het aantoon |
-|---|---|---|
-| [ ] | [ ] | [ ] |
+Op http://localhost:4175/ staat de aparte vluchtleidingskaart met storingen en zoekwedstrijd. Voor een klasdemo op een vertrouwd netwerk start je **go run . -listen 0.0.0.0:4175**. Open op beide laptops hetzelfde LAN-adres van de host. De Go-server verdeelt de toestand van de kaart via Server-Sent Events. Op GitHub Pages draait elke browser zelfstandig.
 
-## Idee
+## Testen
 
-[Welk probleem los ik op, voor wie, en waarom met deze technologie?]
+**npm test** controleert de vlieglogica, waaronder 2.400 stappen dalen boven bewegende golven. **go test -timeout 30s ./...** controleert onder meer twee gelijktijdige clients en de noodstop van een vloot met 1.000 toestellen.
 
-## Tech stack
-
-- [ ]
-
-## Projectstructuur
-
-```
-.
-├── src/          # code
-├── docs/         # testverslag, screenshots, demo
-└── README.md
-```
-
-## Starten
-
-```bash
-# installeren en starten
-```
-
-## Demo
-
-[Link naar video of screenshots, max. 2 minuten]
-
-## Testverslag
-
-Zie `docs/testverslag.md`.
-
-## Reflectie
-
-[Max. 200 woorden: wat werkte, wat niet, wat is de volgende stap.]
-
-## AI-verantwoording
-
-| Tool | Waarvoor | Prompts (kort) | Wat ik zelf aanpaste |
-|---|---|---|---|
-| [bv. Claude] | | | |
-
-## Indienen
-
-- [ ] Zip zonder `node_modules`, `.env` of andere geheimen
-- [ ] Link naar deze repo, en de docent heeft toegang
-- [ ] Demo, testverslag, reflectie en AI-verantwoording toegevoegd
-- [ ] Ingediend voor de deadline
+De zee gebruikt een vereenvoudigd hoogtemodel en regelgestuurde zwermbewegingen. De grens is een spelparameter. Een fysieke drone heeft meetruis, vertraging en een begrensde stijgsnelheid.
