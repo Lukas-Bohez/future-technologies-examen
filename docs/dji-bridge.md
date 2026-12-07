@@ -37,10 +37,10 @@ Elke aanvraag van de app draagt de header `Authorization: Bearer <token>`.
 | Methode en route | Body / antwoord | Wanneer |
 |---|---|---|
 | `POST /api/hardware/dji/telemetry` | `{"battery_percent": 74, "height_m": 1.2}` → `204` | Minstens 5 keer per seconde. Na 2 s stilte meldt de server **onbekend** en landt een vliegende drone. |
-| `GET /api/hardware/dji/commands?wait_ms=10000` | `[{"seq": 7, "cmd": "takeoff", "need_ack": true}]` | Long polling: een noodstop komt meteen binnen. Daarna onmiddellijk opnieuw vragen. |
+| `GET /api/hardware/dji/commands?wait_ms=10000` | `[{"seq": 7, "cmd": "takeoff", "need_ack": true, "deadline_unix_ms": 1796634002000}]` | Long polling levert opdrachten zodra ze klaarstaan. De deadline staat op opstijg- en stuurcommando's. |
 | `POST /api/hardware/dji/ack` | `{"seq": 7, "reply": "ok"}` of `{"seq": 7, "reply": "error motorstop geweigerd"}` → `204`, of `410` als het commando al verlopen is | Na elk commando met `need_ack`. |
 
-De brug laat een opstijgaanvraag maximaal twee seconden in de wachtrij staan. Een stickstand verloopt na een halve seconde. Een landingsopdracht trekt nog wachtende opstijg- en stuurcommando's in. Een noodstop vervangt alle nog wachtende opdrachten. De app kan een al opgehaalde opdracht intussen nog bezitten. Controleer daarom in de app vlak voor uitvoering de actuele verbinding en veiligheidsstatus.
+De uitvoeringsdeadline telt vanaf het inplannen op de server. Opstijgen verloopt na twee seconden en een stickstand na een halve seconde. De app vergelijkt `deadline_unix_ms` vlak voor uitvoering met de gesynchroniseerde systeemklok. Bij een verstreken of ontbrekende deadline wordt een opstijg- of stuurcommando overgeslagen. Als een antwoord nodig is, stuurt de app `error deadline verstreken`. Verbinding en actuele veiligheidsstatus worden ook vlak voor uitvoering gecontroleerd. Een landingsopdracht trekt nog wachtende opstijg- en stuurcommando's in. Een noodstop vervangt alle nog wachtende opdrachten en heeft zelf geen uitvoeringsdeadline.
 
 **Wachtrij:**
 
@@ -50,17 +50,17 @@ De brug laat een opstijgaanvraag maximaal twee seconden in de wachtrij staan. Ee
 
 ## Commando's en hun DJI-tegenhanger
 
-Dezelfde tekstcommando's als de Tello SDK 2.0. In de app vertaal je ze naar MSDK V5. Controleer elke key in de [MSDK V5 API-referentie](https://developer.dji.com/api-reference-v5/android-api/Components/IKeyManager/IKeyManager.html) voor jouw SDK-versie: de namen hieronder zijn een vertrekpunt, niet getest.
+De app vertaalt de proefcommando's naar MSDK V5. De tabel gebruikt de openbare referentie. Bevestig de werking op het exacte toestel, de zender en firmware. [FlightControllerKey](https://developer.dji.com/api-reference-v5/Components/IKeyManager/Key_FlightController_FlightControllerKey.html) · [Virtual Stick](https://developer.dji.com/api-reference-v5/android-api/Components/IVirtualStickManager/IVirtualStickManager.html)
 
 | Commando | Betekenis | MSDK V5 (te verifiëren) |
 |---|---|---|
 | `command` | Verbinden: is de drone gekoppeld? | `FlightControllerKey.KeyConnection` lezen. `ok` als die `true` is. |
 | `takeoff` | Opstijgen. Pas `ok` als hij hangt. | `FlightControllerKey.KeyStartTakeoff` (`performAction`) |
 | `land` | Gewoon landen | `FlightControllerKey.KeyStartAutoLanding` |
-| `emergency` | Motoren onmiddellijk uit | Motorstop (`KeyStopMotors` of gelijkaardig). Zie de waarschuwing hieronder. |
-| `rc lr fb ud yaw` | Sticks, elk -100..100 | `VirtualStickManager`: schaal naar het stickbereik van de SDK (±660 volgens de documentatie, controleren). |
+| `emergency` | Noodstopverzoek | Motorstop blijft onbevestigd voor de gekozen DJI Mini. Gebruik `KeyAreMotorsOn` als uitleesbare status bij de tafelproef. |
+| `rc lr fb ud yaw` | Sticks, elk -100..100 | `VirtualStickManager` met het gedocumenteerde stickbereik ±660. [IStick](https://developer.dji.com/api-reference-v5/android-api/Components/IVirtualStickManager/IVirtualStickManager_DJIStick.html) |
 
-> **Waarschuwing over de noodstop.** DJI laat een motorstop in de lucht vaak enkel toe met een stickcombinatie of een instelling in de firmware. Weigert de drone, antwoord dan `error ...`. Stuur zelf meteen `KeyStartAutoLanding` en meld dat in het ack-antwoord. De piloot logt dat de motorstatus onbevestigd is. De fysieke zender blijft altijd de eerste noodstop: houd hem in de hand.
+De openbare FlightController-referentie documenteert de motorstatus en automatisch landen. Een werkende motorstop via de app vraagt modelgebonden bewijs. Geef in de app pas `ok` terug voor een grondtest als een geteste stopmogelijkheid en de gemeten motorstatus dat bevestigen. Een gestarte landing bevestigt alleen een landingsactie. [FlightControllerKey](https://developer.dji.com/api-reference-v5/Components/IKeyManager/Key_FlightController_FlightControllerKey.html)
 
 ## Schets van de app-lus (Kotlin, niet gebouwd)
 
@@ -69,11 +69,14 @@ Dezelfde tekstcommando's als de Tello SDK 2.0. In de app vertaal je ze naar MSDK
 while (running) {
     val cmds = http.get("$server/api/hardware/dji/commands?wait_ms=10000", token)
     for (c in cmds) {
+        val isMovement = c.cmd == "takeoff" || c.cmd.startsWith("rc ")
         val reply = when {
+            isMovement && (c.deadlineUnixMs == null ||
+                System.currentTimeMillis() >= c.deadlineUnixMs) -> "error deadline verstreken"
             c.cmd == "command"   -> if (isConnected()) "ok" else "error niet gekoppeld"
             c.cmd == "takeoff"   -> perform(KeyStartTakeoff)
             c.cmd == "land"      -> perform(KeyStartAutoLanding)
-            c.cmd == "emergency" -> stopMotorsOrLand()
+            c.cmd == "emergency" -> requestVerifiedStopOrReportUnavailable()
             c.cmd.startsWith("rc ") -> { setVirtualSticks(c.cmd); null }
             else -> "error onbekend"
         }

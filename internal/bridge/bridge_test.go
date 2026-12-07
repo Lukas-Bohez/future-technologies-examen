@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -102,6 +103,41 @@ func TestVerbindingTerugGeeftGeenOudeVluchtcommando(t *testing.T) {
 	}
 	if got := b.Poll(time.Now().Add(3*time.Second), 0); len(got) != 0 {
 		t.Fatalf("oude opdrachten na herstel: %+v", got)
+	}
+}
+
+func TestVluchtcommandoGeeftAppEenUitvoeringsdeadline(t *testing.T) {
+	b := New()
+	start := time.Now()
+	for _, cmd := range []string{"takeoff", "rc 10 0 0 0"} {
+		if err := b.Fire(cmd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pulled := b.Poll(time.Now(), 0)
+	wire, err := json.Marshal(pulled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded []Cmd
+	if err := json.Unmarshal(wire, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded) != 2 {
+		t.Fatalf("verwacht twee commando's: %+v", decoded)
+	}
+	for i, maxAge := range []time.Duration{maxTakeoffQueueAge, maxStickQueueAge} {
+		deadline := decoded[i].DeadlineUnixMS
+		if deadline < start.Add(maxAge).UnixMilli() || deadline > time.Now().Add(maxAge).UnixMilli() {
+			t.Fatalf("deadline voor %s ontbreekt of valt buiten bereik: %d", decoded[i].Cmd, deadline)
+		}
+	}
+	if err := b.Fire("emergency"); err != nil {
+		t.Fatal(err)
+	}
+	stop := b.Poll(time.Now().Add(10*time.Second), 0)
+	if len(stop) != 1 || stop[0].Cmd != "emergency" || stop[0].DeadlineUnixMS != 0 {
+		t.Fatalf("noodstop moet na herverbinden beschikbaar blijven: %+v", stop)
 	}
 }
 

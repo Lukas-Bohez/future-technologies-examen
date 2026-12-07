@@ -16,10 +16,11 @@ import (
 
 // Cmd is één opdracht voor de app. Seq loopt op; de app bevestigt met dezelfde Seq.
 type Cmd struct {
-	Seq        int    `json:"seq"`
-	Cmd        string `json:"cmd"`
-	NeedAck    bool   `json:"need_ack"`
-	dispatchBy time.Time
+	Seq            int    `json:"seq"`
+	Cmd            string `json:"cmd"`
+	NeedAck        bool   `json:"need_ack"`
+	DeadlineUnixMS int64  `json:"deadline_unix_ms,omitempty"`
+	dispatchBy     time.Time
 }
 
 // ErrNoReply: de app bevestigde niet op tijd (telefoon weg, app gesloten, ...).
@@ -68,15 +69,20 @@ func (b *Bridge) push(cmd string, needAck bool) (int, chan string, error) {
 	case cmd == "land":
 		b.discard(func(p Cmd) bool { return p.Cmd == "takeoff" || p.Cmd == "land" || strings.HasPrefix(p.Cmd, "rc ") })
 	case cmd == "takeoff":
-		c.dispatchBy = time.Now().Add(maxTakeoffQueueAge)
+		c.setDispatchDeadline(maxTakeoffQueueAge)
 	case strings.HasPrefix(cmd, "rc "):
-		c.dispatchBy = time.Now().Add(maxStickQueueAge)
+		c.setDispatchDeadline(maxStickQueueAge)
 		b.discard(func(p Cmd) bool { return strings.HasPrefix(p.Cmd, "rc ") })
 	}
 	b.pending = append(b.pending, c)
 	close(b.wake)
 	b.wake = make(chan struct{})
 	return c.Seq, ack, nil
+}
+
+func (c *Cmd) setDispatchDeadline(maxAge time.Duration) {
+	c.dispatchBy = time.Now().Add(maxAge)
+	c.DeadlineUnixMS = c.dispatchBy.UnixMilli()
 }
 
 // discard roept de brug aan onder b.mu. Alleen nog niet afgeleverde opdrachten
