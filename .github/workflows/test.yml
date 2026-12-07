@@ -1,0 +1,48 @@
+# Alle testsuites bij elke push en pull request: Lukas, Elias, ChatGPT en Claude pushen
+# tegelijk naar dev, dus een breuk moet meteen zichtbaar zijn.
+name: Tests
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: hardware/go.mod
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Browser- en simulatielogica (npm test)
+        run: npm test
+
+      - name: Go-server, piloot en bruggen
+        run: |
+          go vet ./...
+          go test -timeout 120s ./...
+
+      - name: Golfwacht (hardware/)
+        working-directory: hardware
+        run: |
+          go vet ./...
+          go test -timeout 120s ./...
+
+      - name: Crazyflie-brug tegen de echte server
+        working-directory: tools/crazyflie
+        run: python -m unittest -v test_bridge
