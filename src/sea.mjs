@@ -971,7 +971,7 @@ function launch(B) {
     // Strandgasten stappen opzij voor een lage drone en kijken op naar een drone in de buurt.
     for(const walker of walkers)stepBeachVisitor(walker,t,dt,walkers,emergencies,weather.Kind==='regen',nearbyDrones);
     visitors.update(t);
-    if(!slow)return;
+    if(!slow||!el('swarm-tools').open)return;
     const report=smart?routes.slice(0,6).map((route,i)=>(i===0?'Reddingsdrone':'Drone '+(i+1))+' '+route.task).join(' · '):agents+' drones: '+swarmReport(routes);
     const decisions=el('civilian-decisions');
     if(decisions.textContent!==report)decisions.textContent=report;
@@ -1166,14 +1166,21 @@ function launch(B) {
   if(connecting)synchronize();
 }
 
-window.addEventListener('load',()=>{
+window.addEventListener('load',async()=>{
   try{
+    const script=document.createElement('script');
+    script.src=new URL('../vendor/babylon-8.0.0.js',import.meta.url).href;
+    await new Promise((resolve,reject)=>{
+      script.onload=resolve;
+      script.onerror=()=>reject(new Error('De Getij-server leverde Babylon.js niet.'));
+      document.head.append(script);
+    });
     launch(window.BABYLON);
   }catch(error){
     console.error(error);
     el('fly').disabled=true;
     el('sea-loading').textContent=window.BABYLON
       ? 'De reddingsmissie kon niet starten. Controleer WebGL en herlaad.'
-      : 'Babylon.js kon niet laden. Controleer je internetverbinding en herlaad.';
+      : 'Babylon.js kon niet laden. Controleer of de Getij-server bereikbaar is en herlaad.';
   }
 });

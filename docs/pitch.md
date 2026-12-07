@@ -1,5 +1,7 @@
 # Getij · pitch met live demo
 
+[Bekijk de PowerPoint met sprekersnotities](../Getij-pitch-techniek.pptx).
+
 **Voorbereiding.** Open Getij op twee laptops via dezelfde Go-host en controleer dat beide schermen dezelfde missie tonen. De virtuele vluchten beginnen op hun eigen dek. Zet desgewenst vooraf de ESP32-brug klaar. Voor een solo-inloopdemo staat dezelfde kust op [GitHub Pages](https://lukas-bohez.github.io/future-technologies-examen/ocean.html).
 
 ## 0:00–0:30 · Voor wie en waarom
@@ -20,7 +22,7 @@
 
 ## 2:00–2:45 · Storing en noodstop
 
-**Doe:** Kies **Regenbui** en klik op **Activeer storing**. Wijs op beide schermen de terugkeer aan. Druk daarna op **Noodstop**. Gebruik de knop op de ESP32 als de Golfwacht aangesloten is.
+**Doe:** Open **Zwerm en storingsproef**, kies **Regenbui** en klik op **Activeer storing**. Wijs op beide schermen de terugkeer aan. Druk daarna op **Noodstop**. Gebruik de knop op de ESP32 als de Golfwacht aangesloten is.
 
 **Zeg:** „Bij regen keren beide drones terug naar hun eigen dek. Op hun terugweg houden ze rekening met het terrein. De noodstop zet de gedeelde oefening stil. De Golfwacht geeft hetzelfde alarm ook via licht en geluid op tafel.”
 
