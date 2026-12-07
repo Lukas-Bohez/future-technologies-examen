@@ -131,38 +131,9 @@ func main() {
 		return
 	}
 
-	var mu sync.Mutex
-	failsafe, reden := "geen", "-"
-	go func() {
-		niveau := ""
-		s := bufio.NewScanner(p)
-		for s.Scan() {
-			r := strings.TrimSpace(s.Text())
-			if strings.HasPrefix(r, "STATUS ") {
-				mu.Lock()
-				failsafe, reden = veld(r, "failsafe"), veld(r, "reden")
-				mu.Unlock()
-				// Vijf regels per seconde is te veel om te loggen: enkel wissels.
-				if n := veld(r, "niveau"); n != niveau {
-					niveau = n
-					log.Printf("niveau %s (bron=%s gap=%s voorspeld=%s over=%ss kam=%s afstand=%s sensor=%s kanteling=%s temp=%s)", n,
-						veld(r, "bron"), veld(r, "gap"), veld(r, "voorspeld"), veld(r, "totkam"), veld(r, "kam"),
-						veld(r, "afstand"), veld(r, "sensor"), veld(r, "kanteling"), veld(r, "temp"))
-				}
-				continue
-			}
-			if r != "" {
-				log.Printf("module: %s", r)
-			}
-		}
-		log.Fatal("module losgekoppeld")
-	}()
-
-	schrijf := func(r string) {
-		if _, err := io.WriteString(p, r+"\n"); err != nil {
-			log.Fatalf("schrijven naar module: %v", err)
-		}
-	}
+	m := nieuweModule(time.Now())
+	go m.lees(p, time.Now)
+	schrijf := func(r string) { m.schrijf(p, r) }
 	web := &http.Client{Timeout: 400 * time.Millisecond}
 	start := time.Now()
 	var vorige *zee
@@ -185,9 +156,11 @@ func main() {
 			vorige = nil
 			continue
 		}
-		mu.Lock()
-		f, waarom := failsafe, reden
-		mu.Unlock()
+		f, waarom, sindsStatus, weg := m.toestand(time.Now())
+		if weg && (*proef || z.Mode != "vlucht") {
+			// Niets meer te bewaken, of de zee staat al stil: stoppen.
+			log.Fatal("module losgekoppeld: de brug stopt. Steek de module in en start de brug opnieuw.")
+		}
 		if vorige != nil && z.Revision != vorige.Revision {
 			schrijf("RESET")
 			negeerTot = time.Now().Add(500 * time.Millisecond)
@@ -217,7 +190,14 @@ func main() {
 		default:
 			schrijf("PING")
 		}
-		if !*proef && time.Now().After(negeerTot) && moetStoppen(f, waarom, z.Mode) {
+		if uitleg, kwijt := moduleKwijt(weg, sindsStatus, z.Mode); !*proef && kwijt {
+			// De piloot vliegt, maar niemand bewaakt de golven meer.
+			if err := stop(web, *server, z.Revision, uitleg); err != nil {
+				log.Printf("noodstop naar server: %v", err)
+			} else {
+				log.Printf("noodstop gedeeld: %s", uitleg)
+			}
+		} else if !*proef && time.Now().After(negeerTot) && moetStoppen(f, waarom, z.Mode) {
 			uitleg := waaromTekst(f, waarom)
 			if err := stop(web, *server, z.Revision, uitleg); err != nil {
 				log.Printf("noodstop naar server: %v", err)
@@ -309,6 +289,87 @@ func proefZee(t float64) zee {
 	return z
 }
 
+// ModuleStil: zo lang geen STATUS van de module (ze stuurt er vijf per
+// seconde) en ze geldt als vastgelopen.
+const ModuleStil = 2 * time.Second
+
+// module houdt bij wat de brug van de golfwacht-module weet.
+type module struct {
+	mu              sync.Mutex
+	failsafe, reden string
+	laatste         time.Time // laatste STATUS-regel
+	weg             bool      // de poort is dicht of kapot: USB-kabel los
+}
+
+func nieuweModule(nu time.Time) *module {
+	return &module{failsafe: "geen", reden: "-", laatste: nu}
+}
+
+// lees verwerkt de regels van de module tot de poort wegvalt.
+func (m *module) lees(r io.Reader, klok func() time.Time) {
+	niveau := ""
+	s := bufio.NewScanner(r)
+	for s.Scan() {
+		regel := strings.TrimSpace(s.Text())
+		if strings.HasPrefix(regel, "STATUS ") {
+			m.mu.Lock()
+			m.failsafe, m.reden, m.laatste = veld(regel, "failsafe"), veld(regel, "reden"), klok()
+			m.mu.Unlock()
+			// Vijf regels per seconde is te veel om te loggen: enkel wissels.
+			if n := veld(regel, "niveau"); n != niveau {
+				niveau = n
+				log.Printf("niveau %s (bron=%s gap=%s voorspeld=%s over=%ss kam=%s afstand=%s sensor=%s kanteling=%s temp=%s)", n,
+					veld(regel, "bron"), veld(regel, "gap"), veld(regel, "voorspeld"), veld(regel, "totkam"), veld(regel, "kam"),
+					veld(regel, "afstand"), veld(regel, "sensor"), veld(regel, "kanteling"), veld(regel, "temp"))
+			}
+			continue
+		}
+		if regel != "" {
+			log.Printf("module: %s", regel)
+		}
+	}
+	m.markeerWeg(s.Err())
+}
+
+// schrijf stuurt een regel. Lukt dat niet, dan is de module weg; de brug
+// stopt niet meteen, want eerst moet de zee nog stilgezet worden.
+func (m *module) schrijf(w io.Writer, regel string) {
+	if _, err := io.WriteString(w, regel+"\n"); err != nil {
+		m.markeerWeg(err)
+	}
+}
+
+func (m *module) markeerWeg(err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.weg {
+		log.Printf("module losgekoppeld (%v)", err)
+	}
+	m.weg = true
+}
+
+func (m *module) toestand(nu time.Time) (failsafe, reden string, sindsStatus time.Duration, weg bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.failsafe, m.reden, nu.Sub(m.laatste), m.weg
+}
+
+// moduleKwijt zegt of de zee stil moet omdat de golfwacht weg is terwijl de
+// piloot vliegt: USB-kabel los, of de module zwijgt (vastgelopen). Bij twijfel
+// landen: vliegen zonder golfwacht mag niet. Op het dek is er niets te bewaken.
+func moduleKwijt(weg bool, sindsStatus time.Duration, modus string) (string, bool) {
+	if modus != "vlucht" {
+		return "", false
+	}
+	switch {
+	case weg:
+		return "golfwacht-module losgekoppeld (USB)", true
+	case sindsStatus >= ModuleStil:
+		return "golfwacht-module antwoordt niet (vastgelopen?)", true
+	}
+	return "", false
+}
+
 // moetStoppen zegt of de failsafe van de module de gedeelde zee moet stilzetten:
 // vanaf landen, zolang de server nog niet stil of vergrendeld is. Een stop die
 // van de server zelf kwam, sturen we niet terug: dat is maar een echo.
@@ -331,7 +392,8 @@ var redenUitleg = map[string]string{
 	"omgeslagen":     "module omgeslagen",
 	"botsing":        "schok groter dan 4 g: module gestoten of bewogen",
 	"temperatuur":    "temperatuur buiten het droneprofiel",
-	"imu":            "bewegingssensor antwoordt niet",
+	"imu":            "bewegingssensor antwoordt niet of meet niet meer",
+	"kalibratie":     "module niet gekalibreerd in de lucht (herstart?)",
 	"afstandssensor": "afstandssensor antwoordt niet",
 }
 

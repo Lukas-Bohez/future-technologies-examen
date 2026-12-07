@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,6 +179,8 @@ func TestVolgPiloot(t *testing.T) {
 		{Mode: "vlucht", Slot: 4, Gap: 2.1, Kam: 0.9, Voorspeld: 1.6, TotKam: 1.2},
 		{Mode: "vlucht", Slot: 2, Gap: 3.0, Kam: 1.5, Voorspeld: 2.4, TotKam: 0.5},
 		{Mode: "terugkeer", Slot: 1},
+		{Mode: "onbekend", Slot: 5}, // telemetrie weg: positie onbekend
+		{Mode: "stil", Slot: 6},
 	}}
 	for _, c := range []struct {
 		slot int
@@ -185,6 +190,8 @@ func TestVolgPiloot(t *testing.T) {
 		{4, zee{Mode: "vlucht", T: 12, Revision: 3, Gap: 2.1, Kam: 0.9, Voorspeld: 1.6, TotKam: 1.2}},
 		{1, zee{Mode: "verbinding weg", T: 12, Revision: 3}},
 		{0, zee{Mode: "dek", T: 12, Revision: 3}},
+		{5, zee{Mode: "verbinding weg", T: 12, Revision: 3}},
+		{6, zee{Mode: "stil", T: 12, Revision: 3}},
 		{7, zee{Mode: "dek", T: 12, Revision: 3}},
 	} {
 		if got := volg(a, c.slot); got != c.want {
@@ -212,5 +219,184 @@ func TestHaalLeestPeers(t *testing.T) {
 	}
 	if z != (zee{Mode: "vlucht", T: 5, Revision: 2, Gap: 2.5, Kam: 1.1, Voorspeld: 1.7, TotKam: 2.2}) {
 		t.Fatalf("%+v", z)
+	}
+}
+
+// Wat er mis kan gaan tussen brug en server. Bij elke fout geeft haal een
+// fout terug: de brug stuurt dan niets, en de module merkt zelf na 1 s dat
+// de verbinding weg is (stilhangen, na 3 s terugkeren).
+func TestHaalBijFouteServer(t *testing.T) {
+	for _, c := range []struct {
+		naam string
+		doe  func(w http.ResponseWriter)
+	}{
+		{"500", func(w http.ResponseWriter) { http.Error(w, "kapot", 500) }},
+		{"409 met lege body", func(w http.ResponseWriter) { w.WriteHeader(409) }},
+		{"html i.p.v. json (verkeerde server)", func(w http.ResponseWriter) { w.Write([]byte("<!DOCTYPE html><p>Boswacht</p>")) }},
+		{"afgebroken json", func(w http.ResponseWriter) { w.Write([]byte(`{"Mode":"vlucht","Peers":[{"Gap":`)) }},
+		{"veld van het verkeerde type", func(w http.ResponseWriter) { w.Write([]byte(`{"Mode":"vlucht","Peers":"geen lijst"}`)) }},
+		{"veel te groot", func(w http.ResponseWriter) {
+			w.Write([]byte(`{"Mode":"dek","Peers":[` + strings.Repeat(`{"Mode":"dek"},`, 10000)))
+		}},
+		{"te traag", func(w http.ResponseWriter) { time.Sleep(time.Second) }},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { c.doe(w) }))
+		web := &http.Client{Timeout: 300 * time.Millisecond}
+		z := zee{Mode: "vlucht", Gap: 3}
+		err := haal(web, srv.URL, -1, &z)
+		srv.Close()
+		if err == nil {
+			t.Errorf("%s: geen fout, zee %+v", c.naam, z)
+		}
+		if z.Mode != "vlucht" || z.Gap != 3 {
+			t.Errorf("%s: de oude toestand werd half overschreven: %+v", c.naam, z)
+		}
+	}
+	// Geen server op dat adres.
+	if err := haal(&http.Client{Timeout: 300 * time.Millisecond}, "http://127.0.0.1:1", -1, &zee{}); err == nil {
+		t.Error("geen server, toch geen fout")
+	}
+}
+
+// Onzin in de antwoorden die toch geldige json is.
+func TestVolgOnzin(t *testing.T) {
+	for _, a := range []zeeAntwoord{
+		{Mode: "vlucht", Peers: []piloot{{Mode: "vliegend schotel", Slot: 0}}},
+		{Mode: "", Peers: nil},
+		{Mode: "vlucht", Peers: []piloot{{Mode: "vlucht", Slot: -5}, {Mode: "vlucht", Slot: 99}}},
+	} {
+		z := volg(a, -1)
+		switch z.Mode {
+		case "dek", "vlucht", "stil", "verbinding weg":
+		default:
+			t.Errorf("%+v gaf modus %q", a, z.Mode)
+		}
+	}
+}
+
+// Een noodstop die de server niet aanneemt, moet als fout terugkomen: de brug
+// probeert het dan 100 ms later opnieuw.
+func TestStopDieMislukt(t *testing.T) {
+	for _, code := range []int{403, 409, 500} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
+		err := stop(srv.Client(), srv.URL, 1, "proef")
+		srv.Close()
+		if err == nil {
+			t.Errorf("status %d: geen fout", code)
+		}
+	}
+	if err := stop(&http.Client{Timeout: 300 * time.Millisecond}, "http://127.0.0.1:1", 1, "proef"); err == nil {
+		t.Error("geen server, toch geen fout")
+	}
+}
+
+// Kapotte of halve STATUS-regels van de module.
+func TestKapotteStatus(t *testing.T) {
+	for _, r := range []string{"STATUS", "STATUS failsafe", "STATUS failsafe=", "STATUS =landen", "STATUS failsafe==landen", "STAT\x00US failsafe=landen"} {
+		f := veld(r, "failsafe")
+		if moetStoppen(f, veld(r, "reden"), "vlucht") && f != "landen" {
+			t.Errorf("%q: stopt de zee met failsafe %q", r, f)
+		}
+	}
+}
+
+// De golfwacht verdwijnt terwijl de piloot vliegt: dan moet de zee stil.
+func TestModuleKwijt(t *testing.T) {
+	for _, c := range []struct {
+		weg   bool
+		stil  time.Duration
+		modus string
+		want  bool
+	}{
+		{false, 200 * time.Millisecond, "vlucht", false}, // gewoon
+		{true, 0, "vlucht", true},                        // USB-kabel los
+		{false, ModuleStil, "vlucht", true},              // vastgelopen
+		{false, ModuleStil - time.Millisecond, "vlucht", false},
+		{true, time.Hour, "dek", false}, // niemand vliegt: niets te bewaken
+		{true, time.Hour, "stil", false},
+		{true, time.Hour, "verbinding weg", false}, // de server laat al terugkeren
+	} {
+		uitleg, kwijt := moduleKwijt(c.weg, c.stil, c.modus)
+		if kwijt != c.want || (kwijt && !strings.Contains(uitleg, "golfwacht-module")) {
+			t.Errorf("weg=%v stil=%v %s: %v %q", c.weg, c.stil, c.modus, kwijt, uitleg)
+		}
+	}
+}
+
+// De kabel wordt uitgetrokken: de poort sluit, en de brug weet het.
+func TestKabelLos(t *testing.T) {
+	r, w := io.Pipe()
+	nu := time.Unix(1000, 0)
+	m := nieuweModule(nu)
+	klaar := make(chan bool)
+	go func() { m.lees(r, func() time.Time { return nu.Add(time.Second) }); close(klaar) }()
+	io.WriteString(w, "STATUS niveau=letop failsafe=geen reden=- modus=vlucht\n")
+	io.WriteString(w, "STATUS niveau=gevaar failsafe=landen reden=noodstop modus=vlucht\n")
+	w.CloseWithError(errors.New("de USB-kabel is los"))
+	select {
+	case <-klaar:
+	case <-time.After(time.Second):
+		t.Fatal("lees stopt niet als de poort wegvalt")
+	}
+	f, reden, sinds, weg := m.toestand(nu.Add(1500 * time.Millisecond))
+	if f != "landen" || reden != "noodstop" || sinds != 500*time.Millisecond || !weg {
+		t.Fatalf("%s %s %v %v", f, reden, sinds, weg)
+	}
+	if _, kwijt := moduleKwijt(weg, sinds, "vlucht"); !kwijt {
+		t.Fatal("kabel los in de vlucht moet de zee stilzetten")
+	}
+}
+
+// De module blijft aangesloten maar zwijgt (vastgelopen firmware).
+func TestModuleZwijgt(t *testing.T) {
+	nu := time.Unix(1000, 0)
+	m := nieuweModule(nu)
+	m.lees(strings.NewReader("STATUS niveau=veilig failsafe=geen reden=-\nLOG iets\nrommel zonder status\n"), func() time.Time { return nu })
+	_, _, sinds, _ := m.toestand(nu.Add(ModuleStil))
+	if _, kwijt := moduleKwijt(false, sinds, "vlucht"); !kwijt {
+		t.Fatalf("%v zonder STATUS, toch niet kwijt", sinds)
+	}
+	// Andere regels dan STATUS tellen niet als teken van leven.
+	m2 := nieuweModule(nu)
+	m2.lees(strings.NewReader("LOG nog bezig\nFAILSAFE landen imu\n"), func() time.Time { return nu.Add(time.Minute) })
+	if _, _, sinds, _ := m2.toestand(nu.Add(ModuleStil)); sinds < ModuleStil {
+		t.Fatalf("LOG-regels hielden de module levend: %v", sinds)
+	}
+}
+
+type kapotteSchrijver struct{}
+
+func (kapotteSchrijver) Write([]byte) (int, error) { return 0, errors.New("toegang geweigerd") }
+
+// Schrijven mislukt (kabel net los): de brug sluit niet meteen af, want eerst
+// moet de zee nog stil.
+func TestSchrijfFoutIsKabelLos(t *testing.T) {
+	m := nieuweModule(time.Now())
+	m.schrijf(kapotteSchrijver{}, "GAP 3")
+	if _, _, _, weg := m.toestand(time.Now()); !weg {
+		t.Fatal("schrijffout niet gezien")
+	}
+}
+
+// Kabel los tijdens de vlucht, van begin tot eind tegen een nagebootste
+// server: de brug stuurt een noodstop met de juiste reden.
+func TestKabelLosStuurtNoodstop(t *testing.T) {
+	var ontvangen map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&ontvangen)
+	}))
+	defer srv.Close()
+	m := nieuweModule(time.Now())
+	m.schrijf(kapotteSchrijver{}, "MODUS vlucht")
+	_, _, sinds, weg := m.toestand(time.Now())
+	uitleg, kwijt := moduleKwijt(weg, sinds, "vlucht")
+	if !kwijt {
+		t.Fatal("niet kwijt")
+	}
+	if err := stop(srv.Client(), srv.URL, 4, uitleg); err != nil {
+		t.Fatal(err)
+	}
+	if ontvangen["Action"] != "stop" || ontvangen["Reden"] != "golfwacht-module losgekoppeld (USB)" {
+		t.Fatalf("server kreeg %v", ontvangen)
 	}
 }
