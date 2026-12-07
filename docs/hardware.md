@@ -42,3 +42,45 @@ De twee seconden worden gemeten vanaf ontvangst door Go. Tello State vermeldt ge
 1. Start `go run . -tello-listen 127.0.0.1:8890`.
 2. Open [het telemetrieadres](http://127.0.0.1:4175/api/hardware/telemetry) of de lokale Babylon-interface als die de route al uitleest.
 3. Draai in een tweede terminal `go run ./cmd/dronebench -demo-to 127.0.0.1:8890`. De batterij gaat van 74% naar 15%, het signaal valt vier seconden weg en komt terug op 14%. Vernieuw de JSON-pagina tijdens elke fase. Tijdens de onderbreking verschijnt **onbekend** zonder batterij- of hoogtewaarde. De zender gebruikt synthetische Tello State-pakketten op het lokale loopback-adres.
+
+## Vliegproef met de Tello EDU (bediening)
+
+Dit gaat verder dan de tafelproef: de server stuurt de drone ook. Alles loopt door dezelfde veiligheidspoort als de simulatie (`internal/safety`, de Go-versie van `src/flight-safety.mjs`).
+
+```bash
+go run . -tello-listen <wifi-ip-laptop>:8890 -tello-source 192.168.10.1 -tello-cmd 192.168.10.1:8889              # niet gewapend
+go run . -tello-listen <wifi-ip-laptop>:8890 -tello-source 192.168.10.1 -tello-cmd 192.168.10.1:8889 -tello-arm   # proefzone
+```
+
+De bediening gebeurt met `POST /api/hardware/pilot`, alleen vanaf de servercomputer zelf, met een body als `{"action": "connect"}`. De stappen:
+
+1. `connect`: zet de Tello in SDK-modus. De motoren blijven uit.
+2. `test-kill`: stuurt `emergency` terwijl de drone op de grond staat. Pas als de drone `ok` antwoordt, mag hij opstijgen.
+3. `takeoff`: lukt enkel als alles klopt:
+   - de server is gestart met `-tello-arm`;
+   - de noodstop is getest;
+   - de telemetrie is vers;
+   - de batterij staat op minstens 50%;
+   - het weer is goed. De Tello meet zelf geen wind of regen: geef die door met `{"action": "weather", "wind_mps": 2, "raining": false}`.
+4. Sturen gebeurt met `{"action": "rc", "rc": "lr fb ud yaw"}`. Elke waarde ligt tussen -100 en 100 en wordt begrensd tot 30. Boven 2 m stijgt de drone niet verder.
+
+Elke `rc` of `heartbeat` telt als teken dat de piloot er nog is:
+
+| Situatie | Wat de piloot doet |
+|---|---|
+| 1 s geen teken | Stilhangen. |
+| 3 s geen teken | Landen. |
+| Telemetrie weg | Blind landen, en `land` blijven herhalen. |
+| Batterij op 20% | Landen. |
+
+**Twee aparte noodstops.** De noodstop in de browserdemo stopt alleen de simulatie. Voor de echte drone gebruik je `{"action": "kill"}`. Die:
+
+- stuurt drie keer `emergency`;
+- werkt ook als de server niet gewapend is;
+- blijft vergrendeld tot je de server herstart.
+
+In de lucht valt de drone dan. Voor een gewone landing gebruik je `land`.
+
+Tests zonder toestel: `go test ./internal/tello/` gebruikt een nep-Tello over UDP op loopback.
+
+Voor DJI Mini-drones loopt hetzelfde via een Android-app: zie [dji-bridge.md](dji-bridge.md).
