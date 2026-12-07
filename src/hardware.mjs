@@ -75,4 +75,12 @@ async function command(action) {
 }
 
 for (const action of ['connect', 'test-kill', 'kill']) el(action).addEventListener('click', () => command(action));
+// Spatie is altijd de noodstop (hackathonregel), ook als de knop nog uitgeschakeld lijkt.
+// Vangen vóór de knoppen, zodat spatie nooit een knop met focus (bv. Verbind) indrukt.
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'Space') return;
+  event.preventDefault();
+  if (!event.repeat) command('kill');
+}, true);
+window.addEventListener('keyup', (event) => { if (event.code === 'Space') event.preventDefault(); }, true);
 poll();
