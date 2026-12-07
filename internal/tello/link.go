@@ -18,8 +18,9 @@ const DefaultAddr = "192.168.10.1:8889"
 
 // Link is wat de piloot van de verbinding nodig heeft. In tests is dat een nep-Tello.
 type Link interface {
-	// Command stuurt een commando en wacht op het antwoord.
-	Command(cmd string, timeout time.Duration) (string, error)
+	// Command wacht op het antwoord. Een optionele guard controleert en
+	// verstuurt het pakket onder het slot van de piloot, vrij vóór het wachten.
+	Command(cmd string, timeout time.Duration, guard func(send func() error) error) (string, error)
 	// Fire stuurt zonder te wachten (rc, emergency).
 	Fire(cmd string) error
 	Close() error
@@ -74,18 +75,28 @@ func (l *UDPLink) read() {
 	}
 }
 
-func (l *UDPLink) Command(cmd string, timeout time.Duration) (string, error) {
+func (l *UDPLink) Command(cmd string, timeout time.Duration, guard func(send func() error) error) (string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	// Verouderde antwoorden (bv. van een rc of noodstop) eerst wegwerken.
 	for drained := false; !drained; {
 		select {
-		case <-l.replies:
+		case _, ok := <-l.replies:
+			if !ok {
+				return "", net.ErrClosed
+			}
 		default:
 			drained = true
 		}
 	}
-	if _, err := l.conn.Write([]byte(cmd)); err != nil {
+	send := func() error { return l.Fire(cmd) }
+	var err error
+	if guard == nil {
+		err = send()
+	} else {
+		err = guard(send)
+	}
+	if err != nil {
 		return "", err
 	}
 	select {

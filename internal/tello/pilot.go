@@ -93,7 +93,7 @@ func (p *Pilot) note(format string, args ...any) {
 
 // Connect zet de Tello in SDK-modus ("command"). Dat doet niets aan de motoren.
 func (p *Pilot) Connect() error {
-	r, err := p.link.Command("command", 2*time.Second)
+	r, err := p.link.Command("command", 2*time.Second, nil)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err != nil || r != "ok" {
@@ -118,10 +118,18 @@ func (p *Pilot) TestKill() error {
 		return errors.New("noodstop testen kan enkel op de grond")
 	}
 	p.mu.Unlock()
-	if h := p.telemetry().Height; h == nil || *h > 0.1 {
+	m := p.telemetry()
+	if m.Status != "ontvangen" || m.Height == nil || !(math.Abs(*m.Height) <= 0.1) {
 		return errors.New("geen verse telemetrie of drone niet op de grond: test geweigerd")
 	}
-	r, err := p.link.Command("emergency", 2*time.Second)
+	r, err := p.link.Command("emergency", 2*time.Second, func(send func() error) error {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.flying || p.killed {
+			return errors.New("grondtest afgebroken")
+		}
+		return send()
+	})
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err != nil || r != "ok" {
@@ -133,18 +141,24 @@ func (p *Pilot) TestKill() error {
 	return nil
 }
 
-// Kill zet de motoren meteen uit. Werkt altijd, ook niet gewapend, en blijft vergrendeld.
-// Let op: in de lucht valt de drone dan. Voor een gewone landing: Land.
+// Kill vergrendelt de piloot en vraagt een onmiddellijke motorstop.
+// De fysieke motorstatus blijft onbekend. Voor een normale landing gebruik je Land.
 func (p *Pilot) Kill() {
-	// Drie keer: UDP kan een pakket verliezen. Eerst sturen, dan pas de boekhouding.
-	for k := 0; k < 3; k++ {
-		_ = p.link.Fire("emergency")
-	}
-	p.gate.Stop()
 	p.mu.Lock()
-	p.killed, p.flying, p.landing = true, false, false
-	p.note("NOODSTOP: motoren uit")
-	p.mu.Unlock()
+	defer p.mu.Unlock()
+	p.killed, p.landing, p.holding = true, false, false
+	p.gate.Stop()
+	sent := false
+	for k := 0; k < 3; k++ {
+		if p.link.Fire("emergency") == nil {
+			sent = true
+		}
+	}
+	if sent {
+		p.note("NOODSTOP: verzoek verzonden, motorstatus onbevestigd")
+	} else {
+		p.note("NOODSTOP: verzenden mislukt, motorstatus onbekend")
+	}
 }
 
 // Takeoff kan enkel als alles in orde is. Het antwoord van de Tello komt pas na het opstijgen.
@@ -169,24 +183,44 @@ func (p *Pilot) Takeoff(now time.Time, w Weather) error {
 	}
 	p.mu.Unlock()
 	m := p.telemetry()
-	if m.Status != "ontvangen" || m.Battery == nil {
+	if m.Status != "ontvangen" || m.Battery == nil || m.Height == nil {
 		return errors.New("geen verse telemetrie: niet opstijgen")
+	}
+	if !(math.Abs(*m.Height) <= 0.1) || *m.Battery < 0 || *m.Battery > 100 {
+		return errors.New("geen geldige grondmeting: niet opstijgen")
 	}
 	if *m.Battery < p.cfg.TakeoffMinBattery {
 		return fmt.Errorf("batterij %d%% < %d%%: niet opstijgen", *m.Battery, p.cfg.TakeoffMinBattery)
 	}
-	if w.Raining || w.WindMps >= safety.Limits.MaxWindMps {
+	if w.Raining || !(w.WindMps >= 0 && w.WindMps < safety.Limits.MaxWindMps) {
 		return errors.New("weer buiten de grenzen: niet opstijgen")
 	}
-	// Opstijgen is een nieuwe vlucht: een eerdere landing van deze sessie telt niet meer.
-	// (De noodstop blijft wel vergrendeld; die zit in de poort.)
-	p.gate = safety.New()
+	attempted := false
+	r, err := p.link.Command("takeoff", p.cfg.TakeoffTimeout, func(send func() error) error {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.killed {
+			return ErrKilled
+		}
+		if p.flying || p.landing {
+			return errors.New("een vlucht of landing loopt al")
+		}
+		p.gate = safety.New()
+		p.flying, p.landing, p.holding = true, false, false
+		p.lastInput = now
+		p.note("opstijgen")
+		attempted = true
+		return send()
+	})
 	p.mu.Lock()
-	p.flying, p.landing, p.holding = true, false, false
-	p.lastInput = now
-	p.note("opstijgen")
+	killed := p.killed
 	p.mu.Unlock()
-	r, err := p.link.Command("takeoff", p.cfg.TakeoffTimeout)
+	if killed {
+		return ErrKilled
+	}
+	if !attempted && err != nil {
+		return err
+	}
 	if err != nil || r != "ok" {
 		// Onzeker of hij vliegt: behandel hem als vliegend en laat de failsafe landen.
 		p.mu.Lock()
@@ -248,6 +282,10 @@ func (p *Pilot) Tick(now time.Time, w Weather) {
 		tel = &safety.Telemetry{Altitude: *m.Height, BatteryPercent: float64(*m.Battery), WindMps: w.WindMps, Raining: w.Raining}
 	}
 	p.mu.Lock()
+	if p.killed {
+		p.mu.Unlock()
+		return
+	}
 	dt := 0.0
 	if !p.lastTick.IsZero() {
 		dt = now.Sub(p.lastTick).Seconds()
@@ -264,17 +302,22 @@ func (p *Pilot) Tick(now time.Time, w Weather) {
 		return
 	}
 	idle := now.Sub(p.lastInput)
+	gate := p.gate
 	p.mu.Unlock()
 
 	if tel != nil && idle >= p.cfg.LandAfter {
 		tel.LinkAgeSeconds = safety.Limits.LinkTimeoutSeconds // piloot weg telt als verbinding weg
 	}
-	d, err := p.gate.Evaluate(0, tel, max(0, dt))
+	d, err := gate.Evaluate(0, tel, max(0, dt))
 	if err != nil {
 		d = safety.Decision{Mode: safety.Unknown, Reason: err.Error()}
 	}
 
 	p.mu.Lock()
+	if p.killed || p.gate != gate {
+		p.mu.Unlock()
+		return
+	}
 	p.decision = d
 	needLand := d.Mode != safety.Ready && !p.landing
 	stillDescending := p.landing && (tel == nil || tel.Altitude > 0.05)
@@ -321,6 +364,9 @@ func (p *Pilot) Status() Status {
 		Mode: mode, Reason: p.decision.Reason, Log: append([]string(nil), p.log...)}
 	if m.Status == "ontvangen" {
 		s.Battery, s.Height = m.Battery, m.Height
+	}
+	if p.killed {
+		s.Reason = "motorstatus onbekend"
 	}
 	return s
 }

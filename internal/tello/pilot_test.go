@@ -2,6 +2,8 @@ package tello
 
 import (
 	"errors"
+	"math"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -155,8 +157,70 @@ func TestNoodstopZetMotorenUitEnBlijftVergrendeld(t *testing.T) {
 	if err := r.pilot.RC(r.now, 0, 30, 0, 0); !errors.Is(err, ErrKilled) {
 		t.Fatalf("na noodstop: geen sturing, kreeg %v", err)
 	}
-	if s := r.pilot.Status(); s.Mode != "noodstop" || !s.Killed {
+	if s := r.pilot.Status(); s.Mode != "noodstop" || !s.Killed || s.Reason != "motorstatus onbekend" {
 		t.Fatalf("status %+v", s)
+	}
+}
+
+func TestNoodstopOnderbreektEenOpstijgaanvraag(t *testing.T) {
+	r := newRig(t, armed())
+	r.ready()
+	blocked, proceed := make(chan struct{}), make(chan struct{})
+	r.pilot.telemetry = func() telemetry.Measurement {
+		close(blocked)
+		<-proceed
+		return r.read()
+	}
+	result := make(chan error, 1)
+	go func() { result <- r.pilot.Takeoff(r.now, Weather{}) }()
+	select {
+	case <-blocked:
+	case <-time.After(time.Second):
+		t.Fatal("opstijgaanvraag wacht niet op de grondmeting")
+	}
+	r.pilot.Kill()
+	close(proceed)
+	select {
+	case err := <-result:
+		if !errors.Is(err, ErrKilled) || r.mock.Count("takeoff") != 0 {
+			t.Fatalf("opstijgaanvraag had afgebroken moeten zijn: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("opstijgaanvraag bleef hangen")
+	}
+}
+
+func TestOngeldigeGrondmetingEnWeerBlokkerenOpstijgen(t *testing.T) {
+	r := newRig(t, armed())
+	r.ready()
+	if err := r.pilot.Takeoff(r.now, Weather{WindMps: math.NaN()}); err == nil {
+		t.Fatal("onbekende wind moet opstijgen blokkeren")
+	}
+	battery := 80
+	r.pilot.telemetry = func() telemetry.Measurement {
+		return telemetry.Measurement{Status: "ontvangen", Battery: &battery}
+	}
+	if err := r.pilot.Takeoff(r.now, Weather{}); err == nil {
+		t.Fatal("zonder grondmeting mag de drone niet opstijgen")
+	}
+}
+
+func TestGeslotenLinkBlijftNietWachten(t *testing.T) {
+	replies := make(chan string)
+	close(replies)
+	link := &UDPLink{replies: replies}
+	result := make(chan error, 1)
+	go func() {
+		_, err := link.Command("command", time.Second, nil)
+		result <- err
+	}()
+	select {
+	case err := <-result:
+		if !errors.Is(err, net.ErrClosed) {
+			t.Fatalf("gesloten verbinding: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("gesloten verbinding bleef draaien")
 	}
 }
 

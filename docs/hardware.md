@@ -21,6 +21,8 @@ Voor de DJI Mini-route leest een Android-app de SDK-metingen uit en kan die als 
 
 De browsernoodstop grijpt in op de virtuele vlucht. Een fysieke demonstratie vereist een apart geteste overname met de zender en een afgebakende proefzone. Controleer vooraf de toestelhandleiding en de locatie. De Belgische OPEN-categorie verbiedt overvliegen van bijeenkomsten van mensen. [FOD Mobiliteit · opleiding A1/A3](https://mobilit.belgium.be/nl/file/11722/download?token=ssQBAwSw#page=57) · [Droneguide](https://map.droneguide.be/)
 
+Het Tello-pilootprototype in `internal/tello` wordt met een nepdrone getest. De log onderscheidt een verzonden stopverzoek van een bevestigde motorstatus. Test een fysieke noodstop en overname afzonderlijk op de testopstelling voordat een toestel wordt vrijgegeven voor vlucht.
+
 ## Status lezen vanuit Babylon
 
 Start de Go-server met `go run . -tello-listen <wifi-ip-laptop>:8890 -tello-source <ip-drone>`. Gebruik daarbij één ontvanger voor poort 8890. Vraag vanuit de lokaal gehoste interface `GET ./api/hardware/telemetry` op. Voor de openbare GitHub Pages-demo is deze route afwezig.
