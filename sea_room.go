@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 const seaMaxPilots = 8
@@ -24,6 +25,11 @@ type seaPose struct {
 	TrafficLimit     bool
 	AlertIn          float64
 	Fault            string
+	// Golfvoorspelling voor de golfwacht (hardware/), enkel in de vlucht:
+	// Kam: vrije hoogte boven de hoogst mogelijke golf.
+	// Voorspeld: kleinste vrije hoogte in de komende 3 s als de drone blijft hangen.
+	// TotKam: seconden tot dat moment. Zie docs/golfberekening.md.
+	Kam, Voorspeld, TotKam float64
 }
 
 type seaPlayer struct {
@@ -47,11 +53,12 @@ type seaState struct {
 	RoundAt  float64
 	CanReset bool
 	Search   *seaSearch
+	Reden    string // waarom de zee stilstaat
 }
 
 type seaCommand struct {
 	Action, Client string
-	Fault          string
+	Fault, Reden   string
 	Target, Round  int
 	N              int
 	X, Y, Z, Yaw   float64
@@ -80,8 +87,29 @@ type seaRoom struct {
 	t        float64
 	revision uint64
 	stopped  bool
+	reden    string
 	last     time.Time
 	search   seaSearch
+}
+
+// redenTekst houdt een meegestuurde reden kort en leesbaar: enkel drukbare
+// tekens, hoogstens 80.
+func redenTekst(s string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range strings.TrimSpace(s) {
+		if n == 80 {
+			break
+		}
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+			n++
+		}
+	}
+	if b.Len() == 0 {
+		return "noodstop op een scherm (knop of spatiebalk)"
+	}
+	return b.String()
 }
 
 func newSea(now time.Time) *seaRoom {
@@ -94,6 +122,13 @@ func seaWave(x, z, t float64) float64 {
 	v := 2 * math.Floor(z/2+.5)
 	return math.Floor((1.6*math.Sin(.11*u+.16*v-t*1.1)+.65*math.Sin(.24*u-.08*v-t*.7))*5+.5) / 5
 }
+
+// De golven zijn een som van twee sinussen met amplitude 1,6 en 0,65. Samen
+// nooit hoger dan 2,25, en seaWave rondt af op stappen van 0,2: 2,2.
+const seaMaxKam = 2.2
+
+// Zo ver kijkt de golfvoorspelling vooruit, in seconden.
+const seaVooruit = 3.0
 
 // Hoogste tegel onder de omhullende straal plus de afstand tot de romp.
 func seaFloor(x, y, z, t, pitch, roll float64, people []seaTarget) float64 {
@@ -122,6 +157,23 @@ func (p *seaPilot) clearanceForecast(t float64, people []seaTarget) float64 {
 		}
 	}
 	return 0
+}
+
+// voorspelGolf rekent met dezelfde sinussen als de golven zelf vooruit: hoe
+// laag komt de volgende golftop onder de drone als ze blijft hangen, en wanneer?
+// Anders dan AlertIn volgt dit niet de snelheid: het is wat de golfwacht nodig
+// heeft om vroeg genoeg te piepen.
+func (p *seaPilot) voorspelGolf(t float64, people []seaTarget) {
+	romp := .24 + .86*(math.Abs(math.Sin(p.Pitch))+math.Abs(math.Sin(p.Roll)))
+	p.Voorspeld, p.TotKam = p.Gap, 0
+	for i := 1; i <= int(seaVooruit*10); i++ {
+		tau := float64(i) / 10
+		if g := p.Y - seaFloor(p.X, p.Y, p.Z, t+tau, p.Pitch, p.Roll, people); g < p.Voorspeld-1e-9 {
+			p.Voorspeld, p.TotKam = g, tau
+		}
+	}
+	// Boven land of bij de kust kan de grond hoger liggen dan de hoogste golf.
+	p.Kam = math.Min(p.Y-(seaMaxKam+romp), p.Voorspeld)
 }
 
 func (p *seaPilot) assistForest(weight float64) {
@@ -233,6 +285,11 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget) {
 		p.AlertIn = p.clearanceForecast(t, people)
 	} else {
 		p.AlertIn = 0
+	}
+	if p.Mode == "vlucht" {
+		p.voorspelGolf(t, people)
+	} else {
+		p.Kam, p.Voorspeld, p.TotKam = 0, 0, 0
 	}
 	if p.Mode == "vlucht" && p.Ring < len(seaCoast.Rings) && seaCoast.ringForCourse(p.Ring, p.Pattern).crossed(previous, p.seaPose) {
 		p.Ring++
@@ -388,7 +445,8 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 	// Een noodstop telt ook vanaf een scherm dat achterloopt.
 	if c.Action == "stop" {
 		if !s.stopped {
-			s.stopped = true
+			// De eerste reden is de echte oorzaak: een latere stop overschrijft ze niet.
+			s.stopped, s.reden = true, redenTekst(c.Reden)
 			s.revision++
 			for _, pilot := range s.pilots {
 				pilot.Mode = "stil"
@@ -405,7 +463,7 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		if (c.N != 6 && c.N != 12 && c.N != 64 && c.N != 256 && c.N != 1000) || !s.canReset() {
 			return false
 		}
-		s.n, s.t, s.stopped = c.N, 0, false
+		s.n, s.t, s.stopped, s.reden = c.N, 0, false, ""
 		s.round, s.rescued, s.next = 1, 0, 0
 		s.roundAt = 0
 		s.people = seaCoast.peopleForRound(1)
@@ -487,7 +545,7 @@ func (s *seaRoom) frame(client string, now time.Time) seaState {
 		CanReset: s.canReset(),
 	}
 	if s.stopped {
-		f.Mode = "stil"
+		f.Mode, f.Reden = "stil", s.reden
 	}
 	if s.search.Site != "" {
 		search := s.search

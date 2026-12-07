@@ -30,13 +30,68 @@ import (
 	"go.bug.st/serial"
 )
 
-// zee is wat de server op /api/sea teruggeeft (zie sea_room.go). Kam,
+// zee is wat de module moet weten over de drone die ze bewaakt. Kam,
 // Voorspeld en TotKam zijn de golfvoorspelling; zie docs/golfberekening.md.
 type zee struct {
 	Mode                   string
 	T, Gap                 float64
 	Kam, Voorspeld, TotKam float64
 	Revision               uint64
+}
+
+// piloot en zeeAntwoord zijn het deel van /api/sea dat de brug gebruikt (zie
+// sea_room.go). Zonder X-Getij-Client-kop staan alle piloten in Peers.
+type piloot struct {
+	Mode                        string
+	Slot                        int
+	Gap, Kam, Voorspeld, TotKam float64
+}
+
+type zeeAntwoord struct {
+	Mode     string
+	T        float64
+	Revision uint64
+	Peers    []piloot
+}
+
+// volg kiest de piloot die de module bewaakt: het gevraagde dek (slot), of
+// anders de piloot die vliegt met het laagste dek. De modi van de server
+// worden die van de module: terugkeren of telemetrie weg geeft een failsafe.
+func volg(a zeeAntwoord, slot int) zee {
+	z := zee{Mode: "dek", T: a.T, Revision: a.Revision}
+	if a.Mode == "stil" {
+		z.Mode = "stil"
+		return z
+	}
+	// beter: wie vliegt gaat voor, daarna het laagste dek.
+	beter := func(q, p *piloot) bool {
+		if p == nil {
+			return true
+		}
+		if (q.Mode == "vlucht") != (p.Mode == "vlucht") {
+			return q.Mode == "vlucht"
+		}
+		return q.Slot < p.Slot
+	}
+	var p *piloot
+	for i := range a.Peers {
+		q := &a.Peers[i]
+		if (slot >= 0 && q.Slot == slot) || (slot < 0 && beter(q, p)) {
+			p = q
+		}
+	}
+	if p == nil {
+		return z
+	}
+	switch p.Mode {
+	case "vlucht":
+		z.Mode, z.Gap, z.Kam, z.Voorspeld, z.TotKam = "vlucht", p.Gap, p.Kam, p.Voorspeld, p.TotKam
+	case "terugkeer", "onbekend":
+		z.Mode = "verbinding weg"
+	case "stil":
+		z.Mode = "stil"
+	}
+	return z
 }
 
 const klant = "golfwacht-module"
@@ -47,6 +102,7 @@ func main() {
 	proef := flag.Bool("proef", false, "zonder server: vaste vlucht van 30 s boven twee sinusgolven, langs elk niveau")
 	profielen := flag.Bool("profielen", false, "toon de compatibiliteit met DJI-toestellen en stop")
 	massa := flag.Float64("massa", 0, "gewogen massa van module, batterij en bevestiging in gram")
+	slot := flag.Int("slot", -1, "dek van de piloot die de module bewaakt (-1 = wie er vliegt)")
 	bron := flag.String("bron", "", "sim of sensor; leeg = de module kiest zelf (sensor als er een hangt)")
 	toontest := flag.Bool("toontest", false, "speel tonen van 1,5 tot 5 kHz: welke klinkt het luidst?")
 	flag.Parse()
@@ -121,7 +177,7 @@ func main() {
 		var z zee
 		if *proef {
 			z = proefZee(time.Since(start).Seconds())
-		} else if err := haal(web, *server, &z); err != nil {
+		} else if err := haal(web, *server, *slot, &z); err != nil {
 			// Niets sturen: de module merkt zelf dat de verbinding weg is.
 			if vorige != nil {
 				log.Printf("server: %v", err)
@@ -302,7 +358,7 @@ func kiesPoort(naam string) (string, error) {
 	return lijst[0], nil
 }
 
-func haal(web *http.Client, server string, z *zee) error {
+func haal(web *http.Client, server string, slot int, z *zee) error {
 	r, err := web.Get(server + "/api/sea")
 	if err != nil {
 		return err
@@ -311,7 +367,12 @@ func haal(web *http.Client, server string, z *zee) error {
 	if r.StatusCode != http.StatusOK {
 		return fmt.Errorf("status %s", r.Status)
 	}
-	return json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(z)
+	var a zeeAntwoord
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&a); err != nil {
+		return err
+	}
+	*z = volg(a, slot)
+	return nil
 }
 
 func stop(web *http.Client, server string, revisie uint64, reden string) error {

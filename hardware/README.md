@@ -171,9 +171,12 @@ Met de zee-demo (in de projectmap `go run .`, daarna in een tweede terminal):
 cd hardware
 go run ./brug                     # vindt de poort zelf als er maar één is
 go run ./brug -poort COM3 -server http://192.168.1.10:4175
+go run ./brug -slot 2               # bewaak de piloot op dek 2 (standaard: wie er vliegt)
 go run ./brug -proef              # zonder server: proefvlucht van 30 s langs elk niveau
 go run ./brug -toontest           # welke toon klinkt het luidst op jouw buzzer?
 ```
+
+De gedeelde zee heeft tot 8 piloten. De brug bewaakt de piloot die vliegt, met het laagste dek. Een noodstop van de module of van een scherm zet de hele zee stil, en elk scherm toont waarom.
 
 ## Serieel protocol (115200 baud, één regel per bericht)
 

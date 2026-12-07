@@ -168,3 +168,49 @@ func TestProefDoorDeModule(t *testing.T) {
 		t.Fatalf("de voorspelling waarschuwt niet vroeger: let op %.2f s, laag %.2f s", eersteLetOp, eersteLaag)
 	}
 }
+
+// De server kent tot 8 piloten; de module bewaakt er één.
+func TestVolgPiloot(t *testing.T) {
+	a := zeeAntwoord{T: 12, Revision: 3, Peers: []piloot{
+		{Mode: "geland", Slot: 0},
+		{Mode: "vlucht", Slot: 4, Gap: 2.1, Kam: 0.9, Voorspeld: 1.6, TotKam: 1.2},
+		{Mode: "vlucht", Slot: 2, Gap: 3.0, Kam: 1.5, Voorspeld: 2.4, TotKam: 0.5},
+		{Mode: "terugkeer", Slot: 1},
+	}}
+	for _, c := range []struct {
+		slot int
+		want zee
+	}{
+		{-1, zee{Mode: "vlucht", T: 12, Revision: 3, Gap: 3.0, Kam: 1.5, Voorspeld: 2.4, TotKam: 0.5}},
+		{4, zee{Mode: "vlucht", T: 12, Revision: 3, Gap: 2.1, Kam: 0.9, Voorspeld: 1.6, TotKam: 1.2}},
+		{1, zee{Mode: "verbinding weg", T: 12, Revision: 3}},
+		{0, zee{Mode: "dek", T: 12, Revision: 3}},
+		{7, zee{Mode: "dek", T: 12, Revision: 3}},
+	} {
+		if got := volg(a, c.slot); got != c.want {
+			t.Errorf("slot %d: %+v, wil %+v", c.slot, got, c.want)
+		}
+	}
+	if got := volg(zeeAntwoord{Mode: "dek"}, -1); got.Mode != "dek" {
+		t.Errorf("niemand in de lucht: %+v", got)
+	}
+	a.Mode = "stil"
+	if got := volg(a, 4); got.Mode != "stil" {
+		t.Errorf("noodstop geldt voor iedereen: %+v", got)
+	}
+}
+
+// Zo ziet /api/sea eruit sinds er meerdere piloten zijn.
+func TestHaalLeestPeers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"Mode":"dek","T":5,"Revision":2,"Slot":-1,"Peers":[{"Mode":"vlucht","Slot":3,"Gap":2.5,"Kam":1.1,"Voorspeld":1.7,"TotKam":2.2,"Ring":0}]}`))
+	}))
+	defer srv.Close()
+	var z zee
+	if err := haal(srv.Client(), srv.URL, -1, &z); err != nil {
+		t.Fatal(err)
+	}
+	if z != (zee{Mode: "vlucht", T: 5, Revision: 2, Gap: 2.5, Kam: 1.1, Voorspeld: 1.7, TotKam: 2.2}) {
+		t.Fatalf("%+v", z)
+	}
+}
