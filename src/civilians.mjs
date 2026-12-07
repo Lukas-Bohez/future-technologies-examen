@@ -1,7 +1,9 @@
-import {SHORE_Z,coastHeight,limitFlight} from './coast.mjs';
+import {COAST_CEILING,SHORE_Z,coastHeight,landUnderDrone,limitFlight} from './coast.mjs';
 
 const tau=2*Math.PI;
 const dockRadius=12;
+const climbSpeed=3.2;
+const clearance=1.4;
 const patrols=[
   [[-12,9],[-21,28],[-8,40],[5,26]], [[12,12],[23,28],[11,40],[27,48]], [[-22,43],[-12,50],[-18,58],[-33,50]],
   [[12,54],[19,65],[7,62],[-13,69]], [[-20,-9],[-28,-24],[-27,7],[-14,23]], [[21,1],[31,-14],[29,19],[15,34]],
@@ -9,9 +11,13 @@ const patrols=[
 
 export function autonomousDrones(count){
   return Array.from({length:count},(_,i)=>{
-    const route=patrols[i%patrols.length], [x,z]=route[0];
-    return {i,route,x,z,y:9+Math.floor(i/patrols.length)*3,yaw:0,vx:0,vz:0,priority:false,task:'verkent de kust',
-      home:{x:-29+i*5,z:41}};
+    const route=patrols[i%patrols.length];
+    const flightLevel=Math.floor(i/patrols.length);
+    const start=flightLevel%route.length, [x,z]=route[start];
+    const cruiseY=9+(i%3)*1.5+flightLevel*3;
+    return {i,route,waypointIndex:(start+1)%route.length,cruiseY,x,z,y:Math.max(cruiseY,landUnderDrone(x,z)+3),
+      yaw:0,vx:0,vz:0,priority:false,task:'verkent de kust',
+      home:{x:-18+i*4.25,z:SHORE_Z}};
   });
 }
 
@@ -22,10 +28,16 @@ export function stepAutonomousDrone(drone,t,dt,traffic,emergencies,floor,ground,
   if(badWeather)drone.weatherReturn=true;
   const landed=Math.hypot(drone.x-home.x,drone.z-home.z)<.65&&drone.y<=ground(home.x,home.z)+.55;
   if(landed&&!badWeather)drone.weatherReturn=false;
-  const returning=drone.weatherReturn||cycle>=79;
+  if(cycle>=79)drone.batteryReturn=true;
+  else if(landed)drone.batteryReturn=false;
+  const returning=drone.weatherReturn||drone.batteryReturn;
   const caseToWatch=i===0?emergencies[0]:undefined;
   drone.priority=Boolean(caseToWatch&&!returning);
-  const waypoint=route[Math.floor((t+i*4)/16)%route.length];
+  let waypoint=route[drone.waypointIndex];
+  if(!returning&&!caseToWatch&&Math.hypot(waypoint[0]-drone.x,waypoint[1]-drone.z)<.65){
+    drone.waypointIndex=(drone.waypointIndex+1)%route.length;
+    waypoint=route[drone.waypointIndex];
+  }
   const goal=returning?home:caseToWatch?{x:caseToWatch.x+3*Math.cos(t*.32),z:caseToWatch.z+3*Math.sin(t*.32)}:{x:waypoint[0],z:waypoint[1]};
   let dx=goal.x-drone.x,dz=goal.z-drone.z;
   const distance=Math.hypot(dx,dz);
@@ -52,6 +64,24 @@ export function stepAutonomousDrone(drone,t,dt,traffic,emergencies,floor,ground,
     speed=rescue?4:2.2;
     drone.task=rescue?'maakt de reddingsroute vrij':'wijkt uit voor verkeer';
   }
+  let desiredY=Math.max(drone.cruiseY,floor(drone.x,drone.z,t)+3);
+  const landing=returning&&distance<.65&&!threat;
+  if(landing){
+    speed=0;
+    desiredY=ground(home.x,home.z)+.5;
+    drone.task=drone.y>desiredY+.15?(drone.weatherReturn?'landt vanwege het weer':'landt voor laden'):(badWeather?'wacht op vliegweer':'laadt op aan de kust');
+  }else if(speed>.12){
+    // Rem op basis van de klimtijd tot de vrije hoogte vóór het obstakel.
+    for(const ahead of [.8,2.4,4.8,7.2]){
+      if(ahead>Math.max(.8,distance)&&!threat)break;
+      const top=floor(drone.x+directionX*ahead,drone.z+directionZ*ahead,t+ahead/5);
+      const rise=top+clearance-drone.y;
+      if(rise>0)speed=Math.min(speed,ahead/(.35+rise/climbSpeed));
+      desiredY=Math.max(desiredY,top+3.5);
+    }
+    if(desiredY>drone.y+1&&drone.task==='verkent een nieuwe sector')drone.task='kiest meer hoogte vóór een obstakel';
+  }
+  const nextY=drone.y+Math.max(-2.6*dt,Math.min(climbSpeed*dt,Math.min(COAST_CEILING,desiredY)-drone.y));
   const px=drone.x+directionX*speed*dt,pz=drone.z+directionZ*speed*dt;
   const deckDistance=Math.hypot(px,pz);
   const outside=Math.max(1,dockRadius/Math.max(.001,deckDistance));
@@ -59,19 +89,12 @@ export function stepAutonomousDrone(drone,t,dt,traffic,emergencies,floor,ground,
   const nearby=traffic.some(other=>other!==drone&&Math.abs(drone.y-other.y)<1.15&&
     Math.hypot(next.x-other.x,next.z-other.z)<1.7&&
     Math.hypot(next.x-other.x,next.z-other.z)<Math.hypot(drone.x-other.x,drone.z-other.z));
-  if(!nearby){drone.x=next.x;drone.z=next.z;}
-  let desiredY=Math.max(8+(i%3)*1.5,floor(drone.x,drone.z,t)+3,
-    floor(drone.x+directionX*speed*.8,drone.z+directionZ*speed*.8,t+.8)+3.5);
-  if(returning&&distance<.65&&!threat){
-    desiredY=ground(home.x,home.z)+.5;
-    drone.task=drone.y>desiredY+.15?(drone.weatherReturn?'landt vanwege het weer':'landt voor laden'):(badWeather?'wacht op vliegweer':'laadt op aan de kust');
-  }else if(desiredY>drone.y+1&&drone.task==='verkent een nieuwe sector'){
-    drone.task='kiest meer hoogte vóór een obstakel';
+  if(!landing&&!nearby&&speed>0&&drone.y>=floor(next.x,next.z,t)+clearance){
+    drone.x=next.x;drone.z=next.z;
   }
-  const altitude=drone.y+Math.max(-2.6*dt,Math.min(3.2*dt,desiredY-drone.y));
-  if(!traffic.some(other=>other!==drone&&Math.hypot(drone.x-other.x,drone.z-other.z)<1.7&&
-    Math.abs(altitude-other.y)<Math.min(1.15,Math.abs(drone.y-other.y))))drone.y=altitude;
-  if(!returning||distance>=.65)drone.y=Math.max(drone.y,floor(drone.x,drone.z,t)+1.4);
+  const clearBelow=landing||nextY>=drone.y||nextY>=floor(drone.x,drone.z,t)+clearance;
+  if(clearBelow&&!traffic.some(other=>other!==drone&&Math.hypot(drone.x-other.x,drone.z-other.z)<1.7&&
+    Math.abs(nextY-other.y)<Math.min(1.15,Math.abs(drone.y-other.y))))drone.y=nextY;
   if(dt>0){drone.vx=(drone.x-beforeX)/dt;drone.vz=(drone.z-beforeZ)/dt;}
   if(speed>.12)drone.yaw=Math.atan2(directionX,directionZ);
 }
