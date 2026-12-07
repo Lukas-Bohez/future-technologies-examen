@@ -40,6 +40,8 @@ Elke aanvraag van de app draagt de header `Authorization: Bearer <token>`.
 | `GET /api/hardware/dji/commands?wait_ms=10000` | `[{"seq": 7, "cmd": "takeoff", "need_ack": true}]` | Long polling: een noodstop komt meteen binnen. Daarna onmiddellijk opnieuw vragen. |
 | `POST /api/hardware/dji/ack` | `{"seq": 7, "reply": "ok"}` of `{"seq": 7, "reply": "error motorstop geweigerd"}` → `204`, of `410` als het commando al verlopen is | Na elk commando met `need_ack`. |
 
+De brug laat een opstijgaanvraag maximaal twee seconden in de wachtrij staan. Een stickstand verloopt na een halve seconde. Een landingsopdracht trekt nog wachtende opstijg- en stuurcommando's in. Een noodstop vervangt alle nog wachtende opdrachten. De app kan een al opgehaalde opdracht intussen nog bezitten. Controleer daarom in de app vlak voor uitvoering de actuele verbinding en veiligheidsstatus.
+
 **Wachtrij:**
 
 - Een noodstop gaat altijd vooraan en wist alles wat nog wachtte.

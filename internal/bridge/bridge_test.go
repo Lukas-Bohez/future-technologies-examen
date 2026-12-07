@@ -92,5 +92,52 @@ func TestGuardKanWeigeren(t *testing.T) {
 	}
 }
 
+func TestVerbindingTerugGeeftGeenOudeVluchtcommando(t *testing.T) {
+	b := New()
+	if err := b.Fire("rc 10 0 0 0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Fire("takeoff"); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.Poll(time.Now().Add(3*time.Second), 0); len(got) != 0 {
+		t.Fatalf("oude opdrachten na herstel: %+v", got)
+	}
+}
+
+func TestLandingTrektWachtendOpstijgenIn(t *testing.T) {
+	b := New()
+	queued, result := make(chan struct{}), make(chan error, 1)
+	go func() {
+		_, err := b.Command("takeoff", time.Hour, func(send func() error) error {
+			err := send()
+			close(queued)
+			return err
+		})
+		result <- err
+	}()
+	select {
+	case <-queued:
+	case <-time.After(time.Second):
+		t.Fatal("opstijgen staat niet klaar")
+	}
+	for _, cmd := range []string{"rc 10 0 0 0", "land", "land"} {
+		if err := b.Fire(cmd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case err := <-result:
+		if !errors.Is(err, errSuperseded) {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("de aanvrager wacht nog op een ingetrokken opdracht")
+	}
+	if got := b.Poll(time.Now(), 0); len(got) != 1 || got[0].Cmd != "land" {
+		t.Fatalf("verwacht enkel de laatste landing: %+v", got)
+	}
+}
+
 // Compile-time: de brug is een geldige verbinding voor de piloot.
 var _ tello.Link = (*Bridge)(nil)

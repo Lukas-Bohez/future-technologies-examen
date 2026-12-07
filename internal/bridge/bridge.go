@@ -16,13 +16,21 @@ import (
 
 // Cmd is één opdracht voor de app. Seq loopt op; de app bevestigt met dezelfde Seq.
 type Cmd struct {
-	Seq     int    `json:"seq"`
-	Cmd     string `json:"cmd"`
-	NeedAck bool   `json:"need_ack"`
+	Seq        int    `json:"seq"`
+	Cmd        string `json:"cmd"`
+	NeedAck    bool   `json:"need_ack"`
+	dispatchBy time.Time
 }
 
 // ErrNoReply: de app bevestigde niet op tijd (telefoon weg, app gesloten, ...).
 var ErrNoReply = errors.New("geen antwoord van de DJI-app")
+var errSuperseded = errors.New("opdracht ingetrokken vóór verzending")
+var errClosed = errors.New("DJI-brug gesloten")
+
+// Wachttijden voor het proefprotocol. De bevestiging van een al afgeleverd
+// commando mag langer duren dan de tijd waarin het in de wachtrij mag staan.
+const maxTakeoffQueueAge = 2 * time.Second
+const maxStickQueueAge = 500 * time.Millisecond
 
 // Bridge implementeert tello.Link: de piloot merkt niet of er een Tello of een DJI aan hangt.
 type Bridge struct {
@@ -41,9 +49,12 @@ func New() *Bridge {
 
 // push zet een commando in de wachtrij. Een noodstop gaat vooraan en wist wat er nog
 // wachtte; een nieuwe rc vervangt een oude rc (enkel de laatste stickstand telt).
-func (b *Bridge) push(cmd string, needAck bool) (int, chan string) {
+func (b *Bridge) push(cmd string, needAck bool) (int, chan string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.closed {
+		return 0, nil, errClosed
+	}
 	b.seq++
 	c := Cmd{Seq: b.seq, Cmd: cmd, NeedAck: needAck}
 	var ack chan string
@@ -53,25 +64,35 @@ func (b *Bridge) push(cmd string, needAck bool) (int, chan string) {
 	}
 	switch {
 	case cmd == "emergency":
-		b.pending = append([]Cmd{c}, keep(b.pending, func(p Cmd) bool { return p.Cmd == "emergency" })...)
+		b.discard(func(Cmd) bool { return true })
+	case cmd == "land":
+		b.discard(func(p Cmd) bool { return p.Cmd == "takeoff" || p.Cmd == "land" || strings.HasPrefix(p.Cmd, "rc ") })
+	case cmd == "takeoff":
+		c.dispatchBy = time.Now().Add(maxTakeoffQueueAge)
 	case strings.HasPrefix(cmd, "rc "):
-		b.pending = append(keep(b.pending, func(p Cmd) bool { return !strings.HasPrefix(p.Cmd, "rc ") }), c)
-	default:
-		b.pending = append(b.pending, c)
+		c.dispatchBy = time.Now().Add(maxStickQueueAge)
+		b.discard(func(p Cmd) bool { return strings.HasPrefix(p.Cmd, "rc ") })
 	}
+	b.pending = append(b.pending, c)
 	close(b.wake)
 	b.wake = make(chan struct{})
-	return c.Seq, ack
+	return c.Seq, ack, nil
 }
 
-func keep(cmds []Cmd, ok func(Cmd) bool) []Cmd {
-	out := cmds[:0:0]
-	for _, c := range cmds {
-		if ok(c) {
+// discard roept de brug aan onder b.mu. Alleen nog niet afgeleverde opdrachten
+// kunnen worden ingetrokken. Geef wachtende aanvragers meteen een fout terug.
+func (b *Bridge) discard(remove func(Cmd) bool) {
+	out := b.pending[:0]
+	for _, c := range b.pending {
+		if !remove(c) {
 			out = append(out, c)
+		} else if ack, ok := b.acks[c.Seq]; ok {
+			delete(b.acks, c.Seq)
+			close(ack)
 		}
 	}
-	return out
+	clear(b.pending[len(out):])
+	b.pending = out
 }
 
 // Command zet het commando klaar en wacht op de bevestiging van de app. De guard van de
@@ -80,8 +101,9 @@ func (b *Bridge) Command(cmd string, timeout time.Duration, guard func(send func
 	var seq int
 	var ack chan string
 	send := func() error {
-		seq, ack = b.push(cmd, true)
-		return nil
+		var err error
+		seq, ack, err = b.push(cmd, true)
+		return err
 	}
 	var err error
 	if guard == nil {
@@ -96,12 +118,15 @@ func (b *Bridge) Command(cmd string, timeout time.Duration, guard func(send func
 		return "", errors.New("guard verstuurde niets")
 	}
 	select {
-	case r := <-ack:
+	case r, ok := <-ack:
+		if !ok {
+			return "", errSuperseded
+		}
 		return r, nil
 	case <-time.After(timeout):
 		b.mu.Lock()
 		delete(b.acks, seq)
-		b.pending = keep(b.pending, func(p Cmd) bool { return p.Seq != seq })
+		b.discard(func(p Cmd) bool { return p.Seq == seq })
 		b.mu.Unlock()
 		return "", ErrNoReply
 	}
@@ -109,29 +134,45 @@ func (b *Bridge) Command(cmd string, timeout time.Duration, guard func(send func
 
 // Fire stuurt zonder te wachten.
 func (b *Bridge) Fire(cmd string) error {
-	b.push(cmd, false)
-	return nil
+	_, _, err := b.push(cmd, false)
+	return err
 }
 
 func (b *Bridge) Close() error {
 	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return nil
+	}
 	b.closed = true
-	b.mu.Unlock()
+	b.pending = nil
+	for seq, ack := range b.acks {
+		delete(b.acks, seq)
+		close(ack)
+	}
+	close(b.wake)
 	return nil
 }
 
 // Poll geeft de wachtende commando's aan de app en wist ze. Is er niets, dan wacht
 // Poll tot wait voorbij is (long polling): zo komt een noodstop binnen milliseconden aan.
 func (b *Bridge) Poll(now time.Time, wait time.Duration) []Cmd {
+	start := time.Now()
 	deadline := time.After(wait)
 	for {
 		b.mu.Lock()
-		b.lastPoll = now
-		if len(b.pending) > 0 || b.closed {
+		current := now.Add(time.Since(start))
+		b.lastPoll = current
+		b.discard(func(c Cmd) bool { return !c.dispatchBy.IsZero() && !current.Before(c.dispatchBy) })
+		if len(b.pending) > 0 {
 			out := b.pending
 			b.pending = nil
 			b.mu.Unlock()
 			return out
+		}
+		if b.closed {
+			b.mu.Unlock()
+			return []Cmd{}
 		}
 		wake := b.wake
 		b.mu.Unlock()
