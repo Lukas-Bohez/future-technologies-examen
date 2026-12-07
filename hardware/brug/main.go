@@ -329,7 +329,7 @@ var redenUitleg = map[string]string{
 	"noodstop":       "knop op de module",
 	"kanteling":      "module te schuin",
 	"omgeslagen":     "module omgeslagen",
-	"botsing":        "schok groter dan 4 g",
+	"botsing":        "schok groter dan 4 g: module gestoten of bewogen",
 	"temperatuur":    "temperatuur buiten het droneprofiel",
 	"imu":            "bewegingssensor antwoordt niet",
 	"afstandssensor": "afstandssensor antwoordt niet",

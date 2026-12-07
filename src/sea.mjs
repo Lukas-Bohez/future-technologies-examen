@@ -158,7 +158,7 @@ function launch(B) {
   const deckMaterial=material('Dek','#cfac72');
   const pad=box('Drijvend dek',3,.5,3,deckMaterial);
 
-  let state='dek', fault='', t=0, p, matrices, agents=0, ownSlot=-1, ownHomeX=0, ownHomeZ=0;
+  let state='dek', fault='', stopReason='', t=0, p, matrices, agents=0, ownSlot=-1, ownHomeX=0, ownHomeZ=0;
   let routes=[], walkers=beachVisitors(), visitors=buildVisitors(B,scene,walkers), lastWorldUpdate=0;
   const civilianScale=.29;
   let gateIndex=-1,gatePattern=0;
@@ -406,8 +406,9 @@ function launch(B) {
     state=f.Mode;t=f.T;fault=f.Fault;
     weather=f.Weather||{Kind:'',Since:0};
     search=f.Search;
-    // Bij een vergrendelde zee zegt de server waarom (bv. de golfwacht-module); say zet textContent, nooit HTML.
-    if(f.Mode==='stil'&&f.Reden)say('Noodstop: '+f.Reden+'. Start een nieuwe oefening om opnieuw te vliegen.');
+    // Bij een vergrendelde zee zegt de server waarom (bv. de golfwacht-module). Altijd via textContent, nooit als HTML.
+    stopReason=f.Mode==='stil'?f.Reden||'':'';
+    if(stopReason)say('Noodstop: '+stopReason+'. Start een nieuwe oefening om opnieuw te vliegen.');
     p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,intervening:f.Intervening,alertIn:f.AlertIn,
       ring:f.Ring,course:f.Course,pattern:f.Pattern,assisted:f.Assisted,radioLimit:f.RadioLimit,trafficLimit:f.TrafficLimit,
       pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vz:f.VZ};
@@ -460,7 +461,8 @@ function launch(B) {
         finishSearch(cmd.exposure);
       }else if(cmd?.action==='search'&&res.ok){
         say('Zoek de groene fles tussen strand en duinen. De verkenner vliegt de kust af.');
-      }else if(cmd&&res.status===409){
+      }else if(cmd&&res.status===409&&!stopReason){
+        // Bij een noodstop blijft de reden staan: elke geweigerde stuurbeweging zou ze anders wegvegen.
         say('Opdracht geweigerd. Controleer de huidige vluchtstatus.');
       }else if(cmd?.action==='start'){
         say('Je bestuurt de oranje drone. Blauwe drones zijn andere spelers.');
@@ -624,6 +626,7 @@ function launch(B) {
       ? 'Hoogtegrens over '+p.alertIn.toFixed(1).replace('.',',')+' s'
       : p.radioLimit?'Grens van het zenderbereik':p.trafficLimit?'Remt voor een andere drone'
       : p.warning?'Lage vrije hoogte':p.assisted?'Boshulp actief':'Vrije vlucht';
+    if(stopReason)labels.stil='Noodstop · '+stopReason;
     const label=shared&&!online?'Geen verbinding':labels[state]||flightLabel;
     if(el('alarm').textContent!==label)el('alarm').textContent=label;
     const meter=fault==='telemetrie'?'—':p.gap.toFixed(1).replace('.',',')+' m';
