@@ -76,6 +76,7 @@ type seaState struct {
 	Rescued        int
 	RoundAt        float64
 	CanReset       bool
+	CanResume      bool
 	Search         *seaSearch
 	Weather        seaWeather
 	Reden          string // waarom de zee stilstaat
@@ -103,6 +104,7 @@ type seaPilot struct {
 	radios              *seaRadios
 	courseNext          float64
 	turnRemaining       float64
+	modeBeforeStop      string
 	heartbeat, lastSeen time.Time
 }
 
@@ -123,6 +125,7 @@ type seaRoom struct {
 	t               float64
 	revision        uint64
 	stopped         bool
+	stopFromModule  bool
 	reden           string
 	golfwacht       int // dek dat de golfwacht-module volgt, -1 = automatisch
 	last            time.Time
@@ -399,13 +402,18 @@ func (p *seaPilot) returnStep(dx, dz, dt, speed float64, seed ...uint32) {
 	lookahead := math.Min(distance, speed*.5)
 	canClimb := math.Min(seaCoast.Ceiling, p.Y+2*dt)
 	canClimbAhead := math.Min(seaCoast.Ceiling, p.Y+1)
-	if x, z, _ := p.limitFlight(p.X+math.Sin(heading)*lookahead, p.Z+math.Cos(heading)*lookahead); seaCoast.blocked(x, p.Y, z, seed...) &&
+	limit := p.limitFlight
+	if _, _, outside := limit(p.X, p.Z); outside {
+		// De drone vliegt op eigen boordregeling terug naar het bereik.
+		limit = func(x, z float64) (float64, float64, bool) { return x, z, false }
+	}
+	if x, z, _ := limit(p.X+math.Sin(heading)*lookahead, p.Z+math.Cos(heading)*lookahead); seaCoast.blocked(x, p.Y, z, seed...) &&
 		canClimb > p.Y && !seaCoast.blocked(p.X, canClimbAhead, p.Z, seed...) {
 		p.Y, p.Assisted = canClimb, true
 		return
 	}
 	for _, detour := range []float64{0, .8, -.8, 1.4, -1.4} {
-		x, z, _ := p.limitFlight(p.X+math.Sin(heading+detour)*step, p.Z+math.Cos(heading+detour)*step)
+		x, z, _ := limit(p.X+math.Sin(heading+detour)*step, p.Z+math.Cos(heading+detour)*step)
 		if !seaCoast.blocked(x, p.Y, z, seed...) {
 			p.vx, p.vz = (x-p.X)/dt, (z-p.Z)/dt
 			if math.Hypot(p.vx, p.vz) > .05 {
@@ -577,6 +585,9 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 	}
 	// Een noodstop telt ook vanaf een scherm dat achterloopt.
 	if c.Action == "stop" {
+		if c.Client == "golfwacht-module" {
+			s.stopFromModule = true
+		}
 		if pilot := s.pilots[c.Client]; pilot != nil {
 			*pilot.radios = defaultSeaRadios(pilot.Slot)
 		}
@@ -585,8 +596,10 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 			s.stopped, s.reden = true, redenTekst(c.Reden)
 			s.revision++
 			for _, pilot := range s.pilots {
+				pilot.modeBeforeStop = pilot.Mode
 				pilot.Mode = "stil"
 				pilot.input = seaCommand{}
+				pilot.vx, pilot.vy, pilot.vz, pilot.turnRemaining = 0, 0, 0, 0
 			}
 		}
 		return true
@@ -604,11 +617,33 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		return false
 	}
 	switch c.Action {
+	case "resume":
+		if !s.stopped || s.stopFromModule {
+			return false
+		}
+		s.stopped, s.reden, s.last = false, "", now
+		s.revision++
+		for client, pilot := range s.pilots {
+			pilot.Mode = pilot.modeBeforeStop
+			if pilot.Mode != "vlucht" {
+				continue
+			}
+			_, _, outside := pilot.limitFlight(pilot.X, pilot.Z)
+			if client != c.Client && now.Sub(pilot.lastSeen) > 2*time.Second {
+				pilot.Mode, pilot.Fault = "terugkeer", "verbinding"
+			} else if pilot.Realm != moonRealm && outside {
+				pilot.Mode, pilot.Fault = "terugkeer", "zenderbereik"
+			} else {
+				pilot.heartbeat = now
+			}
+		}
+		return true
 	case "reset":
 		if (c.N != 6 && c.N != 12 && c.N != 64 && c.N != 256 && c.N != 1000) || !s.canReset() {
 			return false
 		}
 		s.n, s.t, s.stopped, s.reden = c.N, 0, false, ""
+		s.stopFromModule = false
 		s.round, s.rescued = 1, 0
 		s.roundAt = 0
 		s.ringsCollected = 0
@@ -728,6 +763,7 @@ func (s *seaRoom) frame(client string, now time.Time) seaState {
 		Rescued:        s.rescued,
 		RoundAt:        s.roundAt,
 		CanReset:       s.canReset(),
+		CanResume:      s.stopped && !s.stopFromModule,
 		Weather:        s.weather,
 	}
 	if s.stopped {

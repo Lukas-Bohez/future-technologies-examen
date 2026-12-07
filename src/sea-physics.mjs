@@ -37,11 +37,13 @@ export function returnToDeck(p,dt,t,people=PEOPLE,waveAt=wave,speed=5) {
   p.vx=p.vy=p.vz=p.alertIn=0;
   p.assisted=p.radioLimit=p.intervening=false;
   if(distance>speed*dt){
+    const outside=limitFlight(p.x,p.z,p.radios).limited;
+    const limit=(x,z)=>outside?{x,z}:limitFlight(x,z,p.radios);
     let dx=-p.x,dz=-p.z;
     if(p.y<9.5&&p.z>60&&p.z<72&&Math.abs(p.x)<3){dx=-p.x*.75;dz=59-p.z;}
     const heading=Math.atan2(dx,dz), remaining=Math.hypot(dx,dz);
     const step=Math.min(speed*dt,remaining), lookahead=Math.min(remaining,speed*.5);
-    const ahead=limitFlight(p.x+Math.sin(heading)*lookahead,p.z+Math.cos(heading)*lookahead,p.radios);
+    const ahead=limit(p.x+Math.sin(heading)*lookahead,p.z+Math.cos(heading)*lookahead);
     const lift=Math.min(COAST_CEILING,p.y+2*dt);
     if(flightBlocked(ahead.x,p.y,ahead.z)&&lift>p.y&&!flightBlocked(p.x,Math.min(COAST_CEILING,p.y+1),p.z)){
       p.y=lift;
@@ -49,7 +51,7 @@ export function returnToDeck(p,dt,t,people=PEOPLE,waveAt=wave,speed=5) {
     }else{
       let moved=false;
       for(const angle of [0,.8,-.8,1.4,-1.4]){
-        const {x,z}=limitFlight(p.x+Math.sin(heading+angle)*step,p.z+Math.cos(heading+angle)*step,p.radios);
+        const {x,z}=limit(p.x+Math.sin(heading+angle)*step,p.z+Math.cos(heading+angle)*step);
         if(flightBlocked(x,p.y,z))continue;
         p.vx=(x-p.x)/dt;p.vz=(z-p.z)/dt;
         if(Math.hypot(p.vx,p.vz)>.05)p.yaw=Math.atan2(p.vx,p.vz);

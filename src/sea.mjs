@@ -302,7 +302,7 @@ function launch(B) {
   const deckMaterial=material('Dek','#cfac72');
   const pad=box('Drijvend dek',3,.5,3,deckMaterial);
 
-  let state='dek', fault='', stopReason='', t=0, p, matrices, agents=0, ownSlot=-1, ownHomeX=0, ownHomeZ=0;
+  let state='dek', pausedState='dek', fault='', stopReason='', canResume=false, t=0, p, matrices, agents=0, ownSlot=-1, ownHomeX=0, ownHomeZ=0;
   // De server stuurt ~10 standen per seconde. Tussen twee standen rekent het scherm verder
   // met de laatst gekende snelheid en glijdt het zacht naar de echte stand: geen schokken.
   let serverT=0, serverAt=0;
@@ -412,9 +412,11 @@ function launch(B) {
   }
   function halt(){
     if(state==='stil')return;
+    pausedState=state;
     state='stil';keys.clear();
     p.radios=defaultRadios();
-    say('Noodstop actief. Je zenders staan weer op hun startposities.');
+    Object.assign(p,{vx:0,vy:0,vz:0,turnRemaining:0});
+    say('Noodstop actief. Je zenders staan weer op hun startposities. Druk op Spatie om te hervatten.');
   }
   function order(action,target,exposure,targetSerial){
     if(pending?.action==='stop')return;
@@ -422,7 +424,22 @@ function launch(B) {
     if(action==='training')pending.training=el('training-type').value;
     if(action==='reset')el('fly').disabled=true;
   }
-  function stop(){if(shared)order('stop');else halt();}
+  function stop(){
+    if(shared){
+      if(state==='stil'){
+        if(canResume&&online&&pending?.action!=='resume'&&sending?.action!=='resume')order('resume');
+      }else order('stop');
+      return;
+    }
+    if(state!=='stil'){halt();return;}
+    state=pausedState;
+    keys.clear();
+    if(state==='vlucht'&&p.realm!=='maan'&&limitFlight(p.x,p.z,p.radios).limited){
+      state='terugkeer';fault='zenderbereik';
+    }
+    canvas.focus({preventScroll:true});
+    say(state==='terugkeer'?'De drone keert veilig terug.':'Oefening hervat.');
+  }
   function turnAround(){
     if(state!=='vlucht'||(shared&&(!online||pending?.action==='stop'||sending?.action==='stop')))return;
     if(shared)order('turnaround');
@@ -640,7 +657,7 @@ function launch(B) {
       const key=bindings[e.key.toLowerCase()];
       if(!down){if(key&&(key!=='boost'||!e.shiftKey))keys.delete(key);return;}
       if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT')return;
-      if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();stop();return;}
+      if(e.code==='Space'){e.preventDefault();if(!e.repeat)stop();return;}
       if(e.key.toLowerCase()==='f'&&!e.repeat){e.preventDefault();photograph();return;}
       if(e.key.toLowerCase()==='h'&&!e.repeat){e.preventDefault();turnAround();return;}
       if(e.key.toLowerCase()==='g'&&!e.repeat){e.preventDefault();useMoonGate();return;}
@@ -690,6 +707,7 @@ function launch(B) {
     updateModuleChoice(f);
     ownHomeX=f.HomeX;ownHomeZ=f.HomeZ;
     canReset=f.CanReset;
+    canResume=f.CanResume===true;
     state=f.Mode;fault=f.Fault;
     serverT=f.T;serverAt=performance.now();
     if(Math.abs(t-f.T)>.6)t=f.T;
@@ -697,7 +715,7 @@ function launch(B) {
     search=f.Search;
     // Bij een vergrendelde zee zegt de server waarom (bv. de golfwacht-module). Altijd via textContent, nooit als HTML.
     stopReason=f.Mode==='stil'?f.Reden||'':'';
-    if(stopReason)say('Noodstop: '+stopReason+'. Start een nieuwe oefening om opnieuw te vliegen.');
+    if(stopReason)say('Noodstop: '+stopReason+'. '+(canResume?'Druk op Spatie om te hervatten.':'Start een nieuwe oefening om opnieuw te vliegen.'));
     p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,realm,warning:f.Warning,intervening:f.Intervening,alertIn:f.AlertIn,
       ring:f.Ring,course:f.Course,pattern:f.Pattern,assisted:f.Assisted,radioLimit:f.RadioLimit,trafficLimit:f.TrafficLimit,
       pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vy:f.VY||0,vz:f.VZ,dodging:f.Ontwijkt||'',nabij:f.Nabij,radios,training:f.Training};
@@ -768,6 +786,9 @@ function launch(B) {
       }else if(cmd?.action==='training-photo'&&res.ok){
         const route=TRAINING_ROUTES[p.training?.Kind];
         if(route)finishTraining(route.rescue,cmd.exposure);
+      }else if(cmd?.action==='resume'&&res.ok){
+        canvas.focus({preventScroll:true});
+        say(state==='terugkeer'?'De drone keert veilig terug.':'Oefening hervat.');
       }else if(cmd?.action==='portal'&&res.ok){
         afterPortal();
       }else if(cmd?.action==='portal'&&res.status===409&&!stopReason){
@@ -1045,7 +1066,7 @@ function launch(B) {
     const trainingPhoto=showTraining();
     const ready=showCockpit&&state==='vlucht'&&Boolean(photoTarget());
     el('alarm').classList.toggle('warn',warning);
-    const causes={regen:'Regen',wind:'Windstoot',batterij:'Lage batterij',verbinding:'Verbinding weg'};
+    const causes={regen:'Regen',wind:'Windstoot',batterij:'Lage batterij',verbinding:'Verbinding weg',zenderbereik:'Buiten zenderbereik'};
     const labels={dek:badWeather?'Opstijgen geblokkeerd · weer':'Klaar voor vertrek',stil:'Noodstop actief',terugkeer:(causes[fault]?causes[fault]+' · ':'')+(moon?'Automatische maanlanding':p.assisted?'Ontwijkt obstakel op terugweg':p.trafficLimit?'Wacht op vrij traject':'Terug naar je dek'),
       geland:moon?'Geland op de maan':'Geland op je dek',onbekend:'Telemetrie weg · positie onbekend'};
     const flightLabel=p.intervening?'Hoogtebeveiliging grijpt in':p.alertIn>0
@@ -1069,6 +1090,10 @@ function launch(B) {
     el('reticle').classList.toggle('ready',ready);
     const starting=['start','reset'].includes(pending?.action)||['start','reset'].includes(sending?.action);
     el('fly').disabled=connecting||badWeather||state!=='dek'||(shared&&(!online||starting||latestPeers.length>=8));
+    const stopButton=el('kill');
+    const stopLabel=state==='stil'?(shared&&!canResume?'Noodstop vergrendeld':'Herstart (Spatie)'):'■ Noodstop';
+    stopButton.disabled=shared&&state==='stil'&&(!canResume||!online||pending?.action==='resume'||sending?.action==='resume');
+    if(stopButton.textContent!==stopLabel)stopButton.textContent=stopLabel;
     setVoiceEnabled(state==='vlucht'&&(!shared||online)&&pending?.action!=='stop'&&sending?.action!=='stop');
     el('relocate-radio').disabled=moon||connecting||state!=='vlucht'||(shared&&!online)||pending?.action==='relocate'||sending?.action==='relocate';
     const radioLabel='Verzet '+(Number.isFinite(coastHeight(p.x,p.z))?'landzender':'waterzender')+' hier';

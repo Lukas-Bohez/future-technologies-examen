@@ -430,6 +430,54 @@ func TestNoodstopZetAlleenDeZendersVanDeAanvragerTerug(t *testing.T) {
 	}
 }
 
+func TestSimulatieHervatPositieEnVooruitgangNaNoodstop(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	s.takeoff("piloot01", now)
+	s.takeoff("piloot02", now)
+	a, b := s.pilots["piloot01"], s.pilots["piloot02"]
+	a.X, a.Y, a.Z, a.vx = 0, 7, 18, 3
+	a.Training = seaTraining{Kind: "bos", Passed: 2}
+	s.apply(seaCommand{Action: "stop", Client: "piloot01"}, now)
+	now = now.Add(5 * time.Second)
+	s.advance(now)
+	if !s.frame("piloot01", now).CanResume || a.X != 0 || a.Y != 7 || a.Z != 18 {
+		t.Fatal("noodstop bevriest de positie niet")
+	}
+	if s.apply(seaCommand{Action: "resume", Client: "piloot01", Revision: s.revision - 1}, now) ||
+		!s.apply(seaCommand{Action: "resume", Client: "piloot01", Revision: s.revision}, now) {
+		t.Fatal("herstart moet alleen met de actuele revisie lukken")
+	}
+	if a.Mode != "vlucht" || a.Training.Passed != 2 || a.vx != 0 || a.Z != 18 {
+		t.Fatal("herstart moet de positie en voortgang behouden en oude stuurinput wissen")
+	}
+	if b.Mode != "terugkeer" || b.Fault != "verbinding" {
+		t.Fatal("afwezige piloot moet veilig terugkeren")
+	}
+	s.apply(seaCommand{Action: "stop", Client: "golfwacht-module"}, now)
+	if s.frame("piloot01", now).CanResume || s.apply(seaCommand{Action: "resume", Client: "piloot01", Revision: s.revision}, now) {
+		t.Fatal("modulealarm mag niet via Herstart worden gelost")
+	}
+}
+
+func TestHervattenBuitenHersteldZenderbereikKeertZonderSprongTerug(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	s.takeoff("piloot01", now)
+	p := s.pilots["piloot01"]
+	p.X, p.Y, p.Z = -390, 25, 0
+	p.radios.water = seaRadioPoint{-95, 0}
+	s.apply(seaCommand{Action: "stop", Client: "piloot01"}, now)
+	s.apply(seaCommand{Action: "resume", Client: "piloot01", Revision: s.revision}, now)
+	if p.Mode != "terugkeer" || p.Fault != "zenderbereik" {
+		t.Fatal("na zenderreset mag een toestel buiten bereik zijn vlucht niet hervatten")
+	}
+	p.advance(.05, 0, nil, seaWeather{})
+	if p.X <= -390 || p.X > -389.75 {
+		t.Fatalf("terugkeer springt naar het bereik in plaats van erheen te vliegen: %v", p.X)
+	}
+}
+
 func TestGedeeldeZeeRemtVoorEenAnderePiloot(t *testing.T) {
 	now := time.Now()
 	room := newSea(now)
