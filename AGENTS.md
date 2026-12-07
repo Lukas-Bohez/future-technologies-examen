@@ -9,7 +9,15 @@ Getij simuleert een dronezwerm boven een voxelzee. Lukas werkt aan de Babylon-in
 - `ocean.html` en `src/sea.mjs` vormen de Babylon-demo. `src/sea-physics.mjs` berekent de golven en hoogtebeveiliging voor de solo-oefening.
 - `main.go` serveert de pagina's. `sea_room.go` bewaart de gedeelde zeevlucht voor piloot en meekijkers.
 - `index.html`, `src/demo.mjs` en `src/world.mjs` vormen de 2D-vluchtleidingskaart met zoekwedstrijd.
-- `internal/telemetry/`, `drone_status.go` en `cmd/dronebench/` verwerken uitsluitend meetgegevens voor de hardwareproef. [API en compatibiliteit](docs/hardware.md)
+- `internal/telemetry/`, `drone_status.go` en `cmd/dronebench/` lezen meetgegevens voor de hardwareproef. [API en compatibiliteit](docs/hardware.md)
+- **Echte toestellen besturen:**
+  - `internal/safety/` is de Go-versie van `src/flight-safety.mjs`, met dezelfde testgevallen.
+  - `internal/tello/` is de piloot voor de Tello EDU, met een nep-Tello voor tests. Opstijgen kan enkel met `-tello-arm` en na een bevestigde noodstoptest.
+  - `hardware_pilot.go` en `hardware_bench.go` zetten die piloot op `/api/hardware/pilot`, enkel bereikbaar vanaf de servercomputer.
+- **DJI Mini via een Android-app met MSDK V5:**
+  - `internal/bridge/` en `dji_bridge.go` zijn de brug naar de app.
+  - `internal/djiapp/` en `cmd/djiapp/` zijn een geteste referentie-app met een gesimuleerde Mini. [Protocol](docs/dji-bridge.md)
+- `src/sim/` is een TypeScript-zwermkern met 1.000 drones: fysica, weer, golven en failsafes, zonder browser-API's. De website gebruikt die kern nog niet; `npm test` test hem wel.
 
 ## Commando's
 
