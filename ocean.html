@@ -1,0 +1,10 @@
+<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Getij · Zwermvlucht</title>
+<link rel="stylesheet" href="./ocean.css">
+<main><header><div><small>HOWEST / DRONE LAB</small><h1>Getij<span>.</span></h1></div><a href="./index.html">Vluchtleidingskaart ↗</a></header>
+<section class="view"><canvas id="sea" aria-label="Voxelzee met bestuurbare drone en autonome zwerm" tabindex="0"></canvas>
+<div class="hud"><b id="alarm" role="status">Op het dek</b><span id="meter">0,0 m</span> boven water</div>
+<div class="caption">01 / GOLFBASSIN</div></section>
+<section class="controls"><div><h2>Vluchtbesturing</h2><p>Pijltjes of WASD om te vliegen. E stijgt, Q daalt. Spatie activeert de noodstop.</p>
+<div id="pad" aria-label="Aanraakbesturing"></div></div><div class="ops"><label>Zwerm <select id="size"><option>64</option><option>256</option><option>1000</option></select></label><button id="fly" disabled>Start vlucht</button><button id="kill">■ Noodstop</button><button id="again">Nieuwe oefening</button></div></section>
+<p id="log" role="status">De voxelzee wordt geladen…</p></main>
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@8.0.0/babylon.js" defer></script><script type="module" src="./src/sea.mjs"></script></html>
