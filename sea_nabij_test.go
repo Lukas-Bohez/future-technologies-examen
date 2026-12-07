@@ -64,7 +64,7 @@ func TestNabijBovenOpenZee(t *testing.T) {
 // Enkel wie vliegt krijgt Nabij, en het past altijd in JSON (geen Inf of NaN).
 func TestNabijInHetFrame(t *testing.T) {
 	p := &seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Mode: "vlucht", X: 0, Y: 3, Z: seaCoast.Shore + 4}}}
-	pose := p.snapshot()
+	pose := p.snapshot(0)
 	if pose.Nabij <= 0 || pose.Nabij > nabijBereik {
 		t.Fatalf("Nabij %.2f", pose.Nabij)
 	}
@@ -72,7 +72,36 @@ func TestNabijInHetFrame(t *testing.T) {
 		t.Fatalf("json: %s %v", b, err)
 	}
 	p.Mode = "dek"
-	if n := p.snapshot().Nabij; n != 0 {
+	if n := p.snapshot(0).Nabij; n != 0 {
 		t.Fatalf("op het dek: Nabij %.2f", n)
+	}
+}
+
+// Ballonnen en meeuwen tellen mee: de drone die ze ontwijkt, piept ook.
+func TestNabijZietBallonEnMeeuwen(t *testing.T) {
+	gezien := map[string]bool{}
+	for tijd := 0.0; tijd < 60 && len(gezien) < 2; tijd += .5 {
+		for _, h := range append(balloonsAt(tijd), birdsAt(tijd)...) {
+			straal := birdRadius
+			if h.Kind == "ballon" {
+				straal = balloonRadius
+			}
+			// 1 m naast de rand van de drone, opzij van de ballon of meeuw.
+			x := h.X + straal + droneRadius + 1
+			if d := hazardNearest(x, h.Y, h.Z, tijd); d > 1+1e-9 {
+				t.Fatalf("%s op 1 m: nearest %.2f", h.Kind, d)
+			}
+			if d := hazardNearest(h.X, h.Y, h.Z, tijd); d != 0 {
+				t.Fatalf("midden in een %s: %.2f", h.Kind, d)
+			}
+			gezien[h.Kind] = true
+		}
+	}
+	if !gezien["ballon"] || !gezien["meeuwen"] {
+		t.Fatalf("niet elk soort gevonden: %v", gezien)
+	}
+	// Ver van alles: hazardNearest geeft het bereik, nooit Inf (dat past niet in JSON).
+	if d := hazardNearest(0, 500, 0, 3); d != nabijBereik {
+		t.Fatalf("ver weg: %.2f", d)
 	}
 }

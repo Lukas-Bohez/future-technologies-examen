@@ -210,3 +210,21 @@ func dodgeDirection(vx, vz, dx, dy, dz, distance float64) (float64, float64, flo
 	}
 	return nx / n, ny, nz / n
 }
+
+// hazardNearest is de afstand van de rand van de drone tot de dichtste ballon of
+// meeuw: zo piept de golfwacht ook voor wat de stuurhulp ontwijkt. Verder dan
+// nabijBereik geeft ze nabijBereik.
+func hazardNearest(x, y, z, t float64) float64 {
+	best := nabijBereik
+	consider := func(h seaHazard, radius float64) {
+		d := math.Sqrt((h.X-x)*(h.X-x)+(h.Y-y)*(h.Y-y)+(h.Z-z)*(h.Z-z)) - radius - droneRadius
+		best = math.Min(best, math.Max(0, d))
+	}
+	for _, h := range balloonsAt(t) {
+		consider(h, balloonRadius)
+	}
+	for _, h := range birdsAt(t) {
+		consider(h, birdRadius)
+	}
+	return best
+}

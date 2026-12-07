@@ -180,11 +180,11 @@ func (p *seaPilot) active() bool {
 	return p.Mode == "vlucht" || p.Mode == "terugkeer"
 }
 
-func (p *seaPilot) snapshot(seed ...uint32) seaPlayer {
+func (p *seaPilot) snapshot(t float64, seed ...uint32) seaPlayer {
 	pose := p.seaPlayer
 	pose.VX, pose.VY, pose.VZ = p.vx, p.vy, p.vz
 	if p.Mode == "vlucht" {
-		pose.Nabij = seaCoast.nearest(p.X, p.Y, p.Z, seed...)
+		pose.Nabij = math.Min(seaCoast.nearest(p.X, p.Y, p.Z, seed...), hazardNearest(p.X, p.Y, p.Z, t))
 	}
 	return pose
 }
@@ -713,9 +713,9 @@ func (s *seaRoom) frame(client string, now time.Time) seaState {
 	for id, pilot := range s.pilots {
 		if id == client {
 			pilot.lastSeen = now
-			f.seaPlayer = pilot.snapshot(s.seed)
+			f.seaPlayer = pilot.snapshot(s.t, s.seed)
 		} else {
-			f.Peers = append(f.Peers, pilot.snapshot(s.seed))
+			f.Peers = append(f.Peers, pilot.snapshot(s.t, s.seed))
 		}
 	}
 	for _, target := range s.people {
