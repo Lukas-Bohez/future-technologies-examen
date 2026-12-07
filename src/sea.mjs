@@ -126,7 +126,9 @@ function launch(B){
     finally{setTimeout(synchronize,90);}
   }
   async function discover(){
-    // Statische hosting heeft geen gezamenlijke vluchtserver.
+    // Statische hosting heeft geen gezamenlijke vluchtserver. Op GitHub Pages vragen we het
+    // zelfs niet: dat gaf enkel een 404 in de console.
+    if(location.hostname.endsWith('github.io'))return;
     try{
       const response=await fetch('./api/sea',{cache:'no-store',signal:AbortSignal.timeout(1500)});
       if(!response.ok)return;
