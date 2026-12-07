@@ -26,7 +26,7 @@ func arenaObstacles(t float64) [6]arenaObstacle {
 	robotX, beastX := arenaX-6-dodge*.8, arenaX+6-drive*3.1
 	robotZ, beastZ := arenaZ-lane*dodge*3.6, arenaZ+lane*drive
 	if robotAttacks {
-		robotX, beastX = arenaX-6+drive*3.1, arenaX+6-dodge*.8
+		robotX, beastX = arenaX-6+drive*3.1, arenaX+6+dodge*.8
 		robotZ, beastZ = arenaZ+lane*drive, arenaZ-lane*dodge*3.6
 	}
 	spacing := 5.8 / math.Hypot(beastX-robotX, beastZ-robotZ)
