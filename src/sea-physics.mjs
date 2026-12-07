@@ -79,6 +79,7 @@ function maintainClearance(p,requested,t,people,waveAt){
   p.warning=requested-floor<warningClearance;
   p.y=Math.max(requested,floor+clearance);
   p.gap=p.y-floor;
+  if(p.intervening&&p.vy<0)p.vy=0;
 }
 
 // Volg het huidige snelheidstraject en evalueer het oppervlak op de toekomstige golfklok.

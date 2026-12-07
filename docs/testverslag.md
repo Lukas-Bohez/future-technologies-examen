@@ -8,6 +8,7 @@
 | Pilootverbinding weg | Lokale Go-server. De piloot vloog 7 m van het dek weg. Daarna 11 seconden zonder aanvragen. | Bij de volgende aanvraag meldde de server een landing op het dek met als oorzaak verbindingsverlies. |
 | Wind, regen, batterij en verdwenen drone | Go-tests met gesimuleerde storingen | De piloot verloor de besturing. De drone ging terug naar het dek of kreeg bij verloren telemetrie de status onbekend. |
 | Obstakels tijdens terugkeer | Go- en JavaScript-tests met een drone in de grot en achter de vuurtoren | De drone vloog via de grotopening of klom vóór de vuurtoren. Alle vluchten eindigden op het dek. Eerdere stuurinvoer had tijdens de gedeelde terugkeer geen invloed. |
+| Stijgende golf met een drone erboven | Browser- en servertests met twee drones boven elkaar | De verkeersrem hield de actuele golfhoogte aan. In de gedeelde oefening klom de bovenste drone om afstand te bewaren. |
 | Zender verplaatsen | Go-test met een tweede drone op terugkeer | De server weigerde de verplaatsing als daardoor een landingsdek of een terugkerende drone buiten bereik zou vallen. |
 | Tello State | Synthetische pakketten via UDP naar de Go-server | Batterij en hoogte verschenen in de HTTP-route. Na signaalverlies verdwenen beide velden. Een nieuw geldig pakket herstelde de uitlezing. |
 | Hardwaretafel | Go-server met `-bench-mock` en de JavaScript-bediening tegen de echte lokale API | De pagina toonde de oefenstand en 74% batterij. Verbinden maakte de grondtest beschikbaar. De stop vergrendelde de sessie en gaf motorstatus onbekend terug. |

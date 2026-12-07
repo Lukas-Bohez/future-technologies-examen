@@ -419,6 +419,45 @@ func TestGedeeldeZeeRemtVoorEenAnderePiloot(t *testing.T) {
 	}
 }
 
+func TestEenDroneBovenJeMagDeGolfbeveiligingNietBlokkeren(t *testing.T) {
+	const z, dt = -10.0, .05
+	weather := seaWeather{Kind: "wind"}
+	var risingAt float64
+	for i := 1; i < 300; i++ {
+		clock := float64(i) * dt
+		before := seaFloor(0, 5, z, clock, 0, 0, nil, weather)
+		after := seaFloor(0, 5, z, clock+dt, 0, 0, nil, weather)
+		if after-before > .15 {
+			risingAt = clock
+			break
+		}
+	}
+	if risingAt == 0 {
+		t.Fatal("geen stijgende golf in het proefscenario")
+	}
+	for i := 0; i < 12; i++ {
+		now := time.Now()
+		room := newSea(now)
+		if !room.takeoff("onderste", now) || !room.takeoff("bovenste", now) {
+			t.Fatal("opstijgen geweigerd")
+		}
+		room.t, room.weather, room.people = risingAt, weather, nil
+		floor := seaFloor(0, 5, z, risingAt, 0, 0, nil, weather, room.seed)
+		lower, upper := room.pilots["onderste"], room.pilots["bovenste"]
+		lower.X, lower.Y, lower.Z, lower.Gap = 0, floor+seaBegrenzer, z, seaBegrenzer
+		upper.X, upper.Y, upper.Z = lower.X, lower.Y+1.16, lower.Z
+		lower.input = seaCommand{Y: -1}
+		room.advance(now.Add(50 * time.Millisecond))
+		floor = seaFloor(lower.X, lower.Y, lower.Z, room.t, 0, 0, nil, weather, room.seed)
+		if !lower.TrafficLimit || lower.Y-floor < seaBegrenzer-1e-8 || lower.vy < 0 {
+			t.Fatalf("de onderste drone verloor vrije hoogte: %+v, vloer %.2f", lower.seaPose, floor)
+		}
+		if upper.Y-lower.Y < 1.15-1e-8 {
+			t.Fatalf("de bovenste drone maakte geen plaats: %.2f tegenover %.2f", upper.Y, lower.Y)
+		}
+	}
+}
+
 func TestZoektochtMetVerkenner(t *testing.T) {
 	now := time.Now()
 	room := newSea(now)

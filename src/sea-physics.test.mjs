@@ -178,6 +178,15 @@ test('De zendergrens houdt de piloot binnen bereik',()=>{
   assert.ok(Math.hypot(p.x-RADIO.x,p.z-RADIO.z)<=RADIO.range+1e-8);
 });
 
+test('De golfbeveiliging houdt hoogte met een drone boven de piloot',()=>{
+  const p={x:0,z:-10,y:1.44};
+  const overhead={x:p.x,z:p.z,y:p.y+1.16};
+  advancePilot(p,{x:0,z:0,y:-1},.05,.05,[],[overhead],()=>.2);
+  assert.ok(p.trafficLimit);
+  assert.ok(p.gap>=clearance-1e-8);
+  assert.equal(p.vy,0);
+});
+
 test('Een piloot remt bij een drone recht voor zich',()=>{
   const p={x:0,y:10,z:13,vz:3};
   const traffic=[{x:0,y:10,z:14.8}];

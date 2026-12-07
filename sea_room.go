@@ -318,10 +318,7 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 		p.Assisted = true
 	}
 	floor := seaFloor(p.X, previous.Y, p.Z, t, p.Pitch, p.Roll, people, weather, seed...)
-	p.Warning = requested-floor < seaWaarschuwing
-	p.Intervening = requested < floor+seaBegrenzer
-	p.Y = math.Max(requested, floor+seaBegrenzer)
-	p.Gap = p.Y - floor
+	p.keepClearance(requested, floor)
 	if !p.Intervening {
 		p.AlertIn = p.clearanceForecast(t, people, weather, seed...)
 	} else {
@@ -333,6 +330,16 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 		if p.Ring == len(seaCoast.Rings) {
 			p.courseNext = t + 3
 		}
+	}
+}
+
+func (p *seaPilot) keepClearance(requested, floor float64) {
+	p.Warning = requested-floor < seaWaarschuwing
+	p.Intervening = requested < floor+seaBegrenzer
+	p.Y = math.Max(requested, floor+seaBegrenzer)
+	p.Gap = p.Y - floor
+	if p.Intervening && p.vy < 0 {
+		p.vy = 0
 	}
 }
 
@@ -361,10 +368,7 @@ func (p *seaPilot) returnToDeck(dt, t float64, people []seaTarget, weather seaWe
 	}
 	p.returnStep(dx, dz, dt, speed, seed...)
 	floor := seaFloor(p.X, p.Y, p.Z, t, 0, 0, people, weather, seed...)
-	p.Intervening = p.Y < floor+seaBegrenzer
-	p.Warning = p.Y-floor < seaWaarschuwing
-	p.Y = math.Max(p.Y, floor+seaBegrenzer)
-	p.Gap = p.Y - floor
+	p.keepClearance(p.Y, floor)
 }
 
 func (p *seaPilot) returnStep(dx, dz, dt, speed float64, seed ...uint32) {
@@ -430,10 +434,20 @@ func (s *seaRoom) advance(now time.Time) {
 				}
 				distance := math.Hypot(peer.X-pilot.X, peer.Z-pilot.Z)
 				if distance < 1.7 && (distance < math.Hypot(peer.X-previous.X, peer.Z-previous.Z) || math.Abs(peer.Y-previous.Y) >= 1.15) {
-					pilot.X, pilot.Y, pilot.Z, pilot.Gap = previous.X, previous.Y, previous.Z, previous.Gap
+					pilot.X, pilot.Z = previous.X, previous.Z
 					pilot.Ring, pilot.courseNext = ring, next
 					pilot.TrafficLimit = true
-					pilot.vx, pilot.vz = 0, 0
+					pilot.vx, pilot.vy, pilot.vz = 0, 0, 0
+					pilot.AlertIn = 0
+					floor := seaFloor(pilot.X, previous.Y, pilot.Z, s.t, pilot.Pitch, pilot.Roll, s.people, s.weather, s.seed)
+					pilot.keepClearance(previous.Y, floor)
+					if pilot.Mode == "vlucht" {
+						pilot.voorspelGolf(s.t, s.people, s.weather, s.seed)
+					}
+					if pilot.Intervening && previous.Y < peer.Y && math.Abs(peer.Y-pilot.Y) < 1.15 &&
+						math.Hypot(peer.X-pilot.X, peer.Z-pilot.Z) < 1.7 {
+						s.makeRoomAbove(peer, pilot.Y+1.15)
+					}
 					break
 				}
 			}
@@ -447,6 +461,23 @@ func (s *seaRoom) advance(now time.Time) {
 			}
 		}
 	}
+}
+
+// Geef een toestel onderaan ruimte voor een noodzakelijke stijgbeweging.
+func (s *seaRoom) makeRoomAbove(pilot *seaPilot, y float64) {
+	floor := seaFloor(pilot.X, y, pilot.Z, s.t, pilot.Pitch, pilot.Roll, s.people, s.weather, s.seed)
+	y = math.Max(y, floor+seaBegrenzer)
+	if !pilot.active() || y > seaCoast.Ceiling || seaCoast.blocked(pilot.X, y, pilot.Z, s.seed) {
+		return
+	}
+	for _, other := range s.pilots {
+		if other != pilot && other.Mode != "onbekend" && math.Hypot(other.X-pilot.X, other.Z-pilot.Z) < 1.7 &&
+			other.Y > pilot.Y && other.Y-y < 1.15 {
+			return
+		}
+	}
+	pilot.vy = math.Max(0, pilot.vy)
+	pilot.keepClearance(y, floor)
 }
 
 func (s *seaRoom) tick() {
