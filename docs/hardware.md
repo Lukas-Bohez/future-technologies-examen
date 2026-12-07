@@ -1,0 +1,22 @@
+# Hardware en DJI-compatibiliteit
+
+De Go-server voor de openbare demo simuleert de vlucht. Voor een afzonderlijke tafelproef ontvangt Dronebench telemetrie en toont de metingen als JSON.
+
+| Toestel | Programmeerinterface | Stand van de koppeling |
+|---|---|---|
+| Ryze Tello EDU | Tello SDK 2.0 levert Tello State via UDP. | Dronebench leest batterij en hoogte. De UDP-proef gebruikt een nepzender. Een tafelproef met een echte Tello EDU staat nog open. |
+| DJI Mini 3 | DJI Android Mobile SDK V5 met een ondersteunde zender, onder meer de RC-N1. | Kandidaat voor een Android-proef. Verifieer model, zender en firmware aan de hand van de SDK-versie. De Android-koppeling moet nog worden gebouwd en getest. |
+| DJI Mini 3 Pro en Mini 4 Pro | Ook opgenomen in de officiële Android MSDK V5-lijst. Zender en firmware hangen af van het model. | Dezelfde Android-route. Controleer ondersteuning per functie. |
+| DJI Mini 4K en Mini 2 SE | De officiële MSDK V5-lijst vermeldt deze modellen niet. | Voor deze modellen rekenen we op de simulatie en de gewone DJI-app voor het toestel. |
+
+[DJI MSDK V5 en firmwaretabellen](https://developer.dji.com/doc/mobile-sdk-tutorial/en/index.html) · [Ryze Tello SDK 2.0](https://dl-cdn.ryzerobotics.com/downloads/Tello/Tello%20SDK%202.0%20User%20Guide.pdf)
+
+Voor de DJI Mini-route leest een Android-app de SDK-metingen uit en kan die als telemetrie aan Go doorgeven. Het UDP-formaat van Ryze wordt alleen door Dronebench gebruikt.
+
+## Tafelproef
+
+1. Draai vanuit de examenmap `go run ./cmd/dronebench -sample cmd/dronebench/testdata/tello-state.txt`. Dit synthetische pakket geeft 74% batterij en 0 m hoogte. De hoogte komt uit Tello State en wordt omgerekend van centimeters naar meters.
+2. Gebruik voor de proef met een toestel het lokale wifi-IP van de laptop als `-listen`-adres, gevolgd door `:8890`. Stel `-source` in op het IP van de Tello EDU. Dronebench ontvangt alleen. De Tello moet via de gedocumenteerde SDK-procedure al in SDK-modus staan. Laat het toestel op tafel en houd de motoren uit.
+3. Vergelijk de batterijwaarde met de waarde van de bediening. Onderbreek de verbinding en controleer dat Dronebench na twee seconden eenmaal **onbekend** meldt zonder de oude hoogte en batterij te herhalen. Noteer toestelmodel, firmware en gemeten waarden.
+
+De browsernoodstop grijpt in op de virtuele vlucht. Een fysieke demonstratie vereist een apart geteste overname met de zender en een afgebakende proefzone. Controleer vooraf de toestelhandleiding en de locatie. De Belgische OPEN-categorie verbiedt overvliegen van bijeenkomsten van mensen. [FOD Mobiliteit · opleiding A1/A3](https://mobilit.belgium.be/nl/file/11722/download?token=ssQBAwSw#page=57) · [Droneguide](https://map.droneguide.be/)

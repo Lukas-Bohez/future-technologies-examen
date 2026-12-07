@@ -4,6 +4,8 @@ Getij is een Babylon.js-vliegsimulator voor bezoekers van een roboticalabo. Best
 
 **[Speel de zee-demo](https://lukas-bohez.github.io/future-technologies-examen/ocean.html)** · [Pitch van drie minuten](docs/pitch.md)
 
+[DJI-compatibiliteit en Go-tafelproef](docs/hardware.md)
+
 ## Bediening
 
 Start de vlucht. Vlieg met de pijltjes of WASD. Met Q daal je en met E stijg je. Op een touchscreen kun je de knoppen vasthouden. Bij weinig vrije hoogte knipperen het waarschuwingslampje en de melding. De beweging wordt begrensd tot 1,2 spelmeter tussen de onderkant van de romp en de hoogste watertegel onder het toestel. Spatie bevriest de oefening. Alleen **Nieuwe oefening** heft de noodstop op.
