@@ -106,6 +106,9 @@ type seaPilot struct {
 	turnRemaining       float64
 	modeBeforeStop      string
 	heartbeat, lastSeen time.Time
+	// Nabij van de laatste tik (sea_nabij.go), gedeeld door alle schermen.
+	nabijAfstand, nabijT float64
+	nabijKlaar           bool
 }
 
 // Alle piloten delen de golfklok, de missie en de noodstop.
@@ -189,10 +192,11 @@ func (p *seaPilot) snapshot(t float64, seed ...uint32) seaPlayer {
 	pose := p.seaPlayer
 	pose.VX, pose.VY, pose.VZ = p.vx, p.vy, p.vz
 	if p.Mode == "vlucht" {
-		pose.Nabij = nabijBereik
-		if p.Realm != moonRealm {
-			pose.Nabij = math.Min(seaCoast.nearest(p.X, p.Y, p.Z, seed...), hazardNearest(p.X, p.Y, p.Z, t, seed...))
+		// Eén keer per tik van de spelklok: alle schermen delen de uitkomst.
+		if !p.nabijKlaar || p.nabijT != t {
+			p.nabijAfstand, p.nabijT, p.nabijKlaar = p.nabij(t, seed...), t, true
 		}
+		pose.Nabij = p.nabijAfstand
 	}
 	return pose
 }

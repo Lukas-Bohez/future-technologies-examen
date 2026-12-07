@@ -105,3 +105,80 @@ func TestNabijZietBallonEnMeeuwen(t *testing.T) {
 		t.Fatalf("ver weg: %.2f", d)
 	}
 }
+
+// De taster gebruikt dezelfde botsingscontrole als de vluchtfysica. Naast elk
+// blok uit de kust en uit de procedurele wereld meet hij dus de afstand tot de
+// botsing, zonder dat iemand die soorten in sea_nabij.go hoeft op te sommen.
+func TestTasterZietWatDeFysicaTegenhoudt(t *testing.T) {
+	type blok struct{ x, z, half, bottom, top float64 }
+	var blokken []blok
+	for _, s := range seaCoast.Solids {
+		blokken = append(blokken, blok{s.X, s.Z, s.HX, s.Bottom, s.Top})
+	}
+	seed := worldSeedOrDefault(nil)
+	procedureel := 0
+	for x := -400.0; x <= 400 && procedureel < 40; x += 37 {
+		for z := -400.0; z <= 400 && procedureel < 40; z += 41 {
+			for _, f := range proceduralFeaturesNear(x, z, seed) {
+				for _, s := range f.solids(seed) {
+					blokken = append(blokken, blok{s.X, s.Z, s.Half, s.Bottom, s.Top})
+					procedureel++
+				}
+			}
+		}
+	}
+	if procedureel == 0 {
+		t.Fatal("geen procedurele blokken gevonden om te testen")
+	}
+	getest := 0
+	for _, b := range blokken {
+		// 1 m rechts van de botsingsgrens (blok + 0,85 m marge), op halve hoogte.
+		x, y := b.x+b.half+droneOpzij+1, (b.bottom+b.top)/2
+		if collides("", x, y, b.z, seed) {
+			continue // daar staat al iets anders
+		}
+		getest++
+		if d := probeNearest("", x, y, b.z, seed); d > 1+nabijStap/16+1e-9 {
+			t.Fatalf("blok op (%.1f, %.1f): taster %.3f, wil hoogstens 1", b.x, b.z, d)
+		}
+	}
+	if getest < len(blokken)/2 {
+		t.Fatalf("maar %d van %d blokken getest", getest, len(blokken))
+	}
+}
+
+// Op de maan kent nearest niets, maar de taster wel: de fysica houdt de drone
+// er tegen tegen de wanden en het dak van de tunnel.
+func TestTasterOpDeMaan(t *testing.T) {
+	// Onder het dak (botsing boven y = -1,3) en boven de bodem (y = -6 + 0,45).
+	if d := probeNearest(moonRealm, 0, -3, 30); math.Abs(d-1.7) > .05 {
+		t.Fatalf("onder het maandak: %.3f, wil 1,7", d)
+	}
+	if d := probeNearest(moonRealm, 0, -.5, 30); d != 0 {
+		t.Fatalf("in het dak: %.3f, wil 0", d)
+	}
+	p := &seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Mode: "vlucht", Realm: moonRealm, X: 0, Y: -3, Z: 30}}}
+	if n := p.snapshot(1).Nabij; math.Abs(n-1.7) > .05 {
+		t.Fatalf("Nabij op de maan: %.3f", n)
+	}
+}
+
+// Boven open zee hoog in de lucht staat niets: dan het volle bereik.
+func TestTasterInDeVrijeLucht(t *testing.T) {
+	z := seaCoast.Shore - 3*nabijBereik
+	if collides("", 0, 12, z) {
+		t.Skip("er staat iets boven zee")
+	}
+	if d := probeNearest("", 0, 12, z); d != nabijBereik {
+		t.Fatalf("vrije lucht: %.3f, wil %v", d, nabijBereik)
+	}
+}
+
+// go test -run=^$ -bench=Nabij: zo duur is Nabij per piloot per tik.
+func BenchmarkNabij(b *testing.B) {
+	s := seaCoast.Solids[0]
+	p := &seaPilot{seaPlayer: seaPlayer{seaPose: seaPose{Mode: "vlucht", X: s.X + s.HX + 2, Y: (s.Bottom + s.Top) / 2, Z: s.Z}}}
+	for range b.N {
+		p.nabij(1)
+	}
+}
