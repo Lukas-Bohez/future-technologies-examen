@@ -180,24 +180,24 @@ func (r *room) handler() http.Handler {
 		if origin := q.Header.Get("Origin"); origin != "" {
 			u, err := url.Parse(origin)
 			if err != nil || u.Host != q.Host {
-				http.Error(w, "origin", 403)
+				http.Error(w, "origin", http.StatusForbidden)
 				return
 			}
 		}
 		if strings.Split(q.Header.Get("Content-Type"), ";")[0] != "application/json" {
-			http.Error(w, "json", 415)
+			http.Error(w, "json", http.StatusUnsupportedMediaType)
 			return
 		}
 		var a action
 		body, err := io.ReadAll(http.MaxBytesReader(w, q.Body, 1024))
 		if err != nil || json.Unmarshal(body, &a) != nil {
-			http.Error(w, "action", 400)
+			http.Error(w, "action", http.StatusBadRequest)
 			return
 		}
 		r.Lock()
 		defer r.Unlock()
 		if a.Revision != strconv.Itoa(r.revision) || !r.apply(a) {
-			http.Error(w, "oefening gewijzigd", 409)
+			http.Error(w, "oefening gewijzigd", http.StatusConflict)
 			return
 		}
 		r.publish()

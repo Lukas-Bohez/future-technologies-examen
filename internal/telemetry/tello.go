@@ -44,6 +44,10 @@ func ParseState(packet string) (Measurement, error) {
 	return Measurement{Status: "ontvangen", Battery: &battery, Height: &heightM}, nil
 }
 
+// Monitor leest Tello State-pakketten van source en geeft elke meting door aan
+// publish. Blijft de telemetrie langer dan timeout weg, dan meldt Monitor één
+// keer "onbekend". Monitor stopt enkel bij een fout, en geeft die altijd terug
+// (nooit nil).
 func Monitor(conn *net.UDPConn, source netip.Addr, timeout time.Duration, publish func(Measurement) error) error {
 	// Lees een volledig IPv4-datagram. Een te kleine buffer kan op Windows
 	// een leesfout geven voordat we het pakket op lengte kunnen afkeuren.
