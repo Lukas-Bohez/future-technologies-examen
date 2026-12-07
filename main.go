@@ -1,0 +1,240 @@
+package main
+
+import (
+	"embed"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"math"
+	"math/rand"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed index.html style.css src/demo.mjs src/world.mjs src/flight-safety.mjs
+var assets embed.FS
+
+type drone struct {
+	ID       int     `json:"id"`
+	X        float64 `json:"x"`
+	Z        float64 `json:"z"`
+	Altitude float64 `json:"altitude"`
+	Battery  float64 `json:"battery"`
+	Phase    float64 `json:"phase"`
+	Mode     string  `json:"mode"`
+}
+type flight struct {
+	Drones   []drone  `json:"drones"`
+	Running  bool     `json:"running"`
+	Stopped  bool     `json:"stopped"`
+	Fault    string   `json:"fault"`
+	Winner   string   `json:"winner"`
+	Searched []string `json:"searched"`
+	Message  string   `json:"message"`
+	elapsed  float64
+	hidden   int
+}
+type action struct {
+	Action   string
+	Value    string
+	Revision string
+}
+type room struct {
+	sync.Mutex
+	state    flight
+	revision int
+	clients  map[chan []byte]bool
+}
+
+func newFlight(n int) flight {
+	f := flight{Drones: make([]drone, n), hidden: rand.Intn(6), Searched: []string{}, Message: "Klaar voor de eerste vlucht."}
+	cols := int(math.Ceil(math.Sqrt(float64(n))))
+	rows := (n + cols - 1) / cols
+	for i := range f.Drones {
+		f.Drones[i] = drone{ID: i, X: (float64(i%cols) + .5) / float64(cols), Z: (float64(i/cols) + .5) / float64(rows), Battery: 95, Phase: math.Mod(float64(i)*2.4, 2*math.Pi), Mode: "grond"}
+	}
+	return f
+}
+func (f *flight) tick(dt float64) {
+	if !f.Running {
+		return
+	}
+	previous := int(f.elapsed / 6)
+	f.elapsed += dt
+	for i := range f.Drones {
+		d := &f.Drones[i]
+		if d.Mode == "unknown" || (i == 0 && f.Fault == "verdwenen") {
+			d.Mode = "unknown"
+			continue
+		}
+		d.Battery = math.Max(0, d.Battery-dt*.04)
+		if i == 0 && f.Fault == "batterij" {
+			d.Battery = 15
+		}
+		if f.Stopped || d.Mode == "landing" || d.Mode == "landed" || d.Battery <= 20 || f.Fault == "regen" || f.Fault == "wind" || (i == 0 && f.Fault == "verbinding") {
+			d.Altitude = math.Max(0, d.Altitude-.6*dt)
+			d.Mode = "landing"
+			if d.Altitude == 0 {
+				d.Mode = "landed"
+			}
+		} else {
+			d.Mode = "ready"
+			d.Altitude = math.Min(3, d.Altitude+dt)
+			d.Phase += .55 * dt
+		}
+	}
+	slot := int(f.elapsed / 6)
+	if slot > previous && (slot-1)%6 == f.hidden && f.Winner == "" && f.Drones[f.hidden].Mode == "ready" {
+		f.Winner = "Vloot vindt de fles in " + string(rune('A'+f.hidden))
+		f.Message = f.Winner
+	}
+}
+func (r *room) apply(a action) bool {
+	f := &r.state
+	switch a.Action {
+	case "reset":
+		n, err := strconv.Atoi(a.Value)
+		if err != nil || (n != 16 && n != 64 && n != 256 && n != 1000) {
+			return false
+		}
+		r.state = newFlight(n)
+		r.revision++
+	case "stop":
+		f.Stopped = true
+		f.Message = "Noodstop vergrendeld. Alle bereikbare toestellen landen."
+	case "start":
+		if f.Stopped {
+			return false
+		}
+		f.Running = true
+		f.Message = "Zoek de fles voordat de vloot hem vindt."
+	case "fault":
+		if !f.Running || f.Stopped {
+			return false
+		}
+		switch a.Value {
+		case "wind", "regen", "verbinding", "batterij", "verdwenen":
+		default:
+			return false
+		}
+		f.Fault = a.Value
+		f.Message = "Storing actief: " + a.Value
+		f.tick(0)
+	case "search":
+		if !f.Running || f.Stopped || f.Winner != "" || len(a.Value) != 1 || a.Value[0] < 'A' || a.Value[0] > 'F' {
+			return false
+		}
+		for _, s := range f.Searched {
+			if s == a.Value {
+				return true
+			}
+		}
+		f.Searched = append(f.Searched, a.Value)
+		f.Message = "Sector " + a.Value + " is leeg."
+		if int(a.Value[0]-'A') == f.hidden {
+			f.Winner = "Publiek vindt de fles in " + a.Value
+			f.Message = f.Winner
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// Each client keeps at most one pending frame, including on slow connections.
+func (r *room) publish() {
+	if len(r.clients) == 0 {
+		return
+	}
+	frame, _ := json.Marshal(map[string]any{"revision": strconv.Itoa(r.revision), "clients": len(r.clients), "state": r.state})
+	for ch := range r.clients {
+		select {
+		case <-ch:
+		default:
+		}
+		ch <- frame
+	}
+}
+func (r *room) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/room", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"type":"boswacht"}`)
+	})
+	mux.HandleFunc("POST /api/action", func(w http.ResponseWriter, q *http.Request) {
+		if origin := q.Header.Get("Origin"); origin != "" {
+			u, err := url.Parse(origin)
+			if err != nil || u.Host != q.Host {
+				http.Error(w, "origin", 403)
+				return
+			}
+		}
+		if strings.Split(q.Header.Get("Content-Type"), ";")[0] != "application/json" {
+			http.Error(w, "json", 415)
+			return
+		}
+		var a action
+		body, err := io.ReadAll(http.MaxBytesReader(w, q.Body, 1024))
+		if err != nil || json.Unmarshal(body, &a) != nil {
+			http.Error(w, "action", 400)
+			return
+		}
+		r.Lock()
+		defer r.Unlock()
+		if a.Revision != strconv.Itoa(r.revision) || !r.apply(a) {
+			http.Error(w, "oefening gewijzigd", 409)
+			return
+		}
+		r.publish()
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, q *http.Request) {
+		ch := make(chan []byte, 1)
+		r.Lock()
+		r.clients[ch] = true
+		r.publish()
+		r.Unlock()
+		defer func() { r.Lock(); delete(r.clients, ch); r.Unlock() }()
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-store")
+		for {
+			select {
+			case <-q.Context().Done():
+				return
+			case frame := <-ch:
+				if _, err := fmt.Fprintf(w, "data: %s\n\n", frame); err != nil {
+					return
+				}
+				if err := http.NewResponseController(w).Flush(); err != nil {
+					return
+				}
+			}
+		}
+	})
+	mux.Handle("/", http.FileServer(http.FS(assets)))
+	return mux
+}
+func main() {
+	addr := flag.String("listen", "127.0.0.1:4175", "HTTP-adres voor de klasdemo")
+	flag.Parse()
+	r := &room{state: newFlight(64), clients: make(map[chan []byte]bool)}
+	go func() {
+		last := time.Now()
+		for now := range time.NewTicker(150 * time.Millisecond).C {
+			r.Lock()
+			r.state.tick(math.Min(.5, now.Sub(last).Seconds()))
+			last = now
+			r.publish()
+			r.Unlock()
+		}
+	}()
+	log.Printf("Boswacht op %s", *addr)
+	server := http.Server{Addr: *addr, Handler: r.handler(), ReadHeaderTimeout: 5 * time.Second}
+	log.Fatal(server.ListenAndServe())
+}
