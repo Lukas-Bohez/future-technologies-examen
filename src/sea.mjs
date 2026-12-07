@@ -847,14 +847,15 @@ function launch(B) {
     }
     fleet.thinInstanceBufferUpdated('matrix');
     coast.update(t,found,targets,roundAt);
-    for(const walker of walkers)stepBeachVisitor(walker,t,dt,walkers,emergencies,weather.Kind==='regen');
-    visitors.update(t);
     // Meeuwen schrikken van elke drone in de buurt: de eigen, die van andere spelers en de AI-drones.
     nearbyDrones.length=0;
     if(state!=='onbekend')nearbyDrones.push(shown);
     for(const peer of peers.values())nearbyDrones.push(peer.mesh.position);
     for(let i=0;i<agents;i++){const n=16*i;nearbyDrones.push({x:matrices[n+12],y:matrices[n+13],z:matrices[n+14]});}
     hazardReport=hazards.update(t,nearbyDrones,dt);
+    // Strandgasten stappen opzij voor een lage drone en kijken op naar een drone in de buurt.
+    for(const walker of walkers)stepBeachVisitor(walker,t,dt,walkers,emergencies,weather.Kind==='regen',nearbyDrones);
+    visitors.update(t);
     if(!slow)return;
     const report=smart?routes.slice(0,6).map((route,i)=>(i===0?'Reddingsdrone':'Drone '+(i+1))+' '+route.task).join(' · '):agents+' drones: '+swarmReport(routes);
     const decisions=el('civilian-decisions');
