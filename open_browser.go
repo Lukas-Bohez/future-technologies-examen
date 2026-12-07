@@ -6,14 +6,17 @@ import (
 	"runtime"
 )
 
-// localURL is het adres dat je op deze computer opent, ook als de server op 0.0.0.0 luistert.
+// localURL gebruikt dezelfde adresfamilie en poort als de listener.
 func localURL(addr string) string {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return "http://127.0.0.1:4175/"
 	}
-	if host == "" || host == "0.0.0.0" || host == "::" {
+	switch host {
+	case "", "0.0.0.0":
 		host = "127.0.0.1"
+	case "::":
+		host = "::1"
 	}
 	return "http://" + net.JoinHostPort(host, port) + "/"
 }

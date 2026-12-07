@@ -295,19 +295,11 @@ func main() {
 			r.sea.tick()
 		}
 	}()
-	page := localURL(*addr)
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {
-		// Meestal draait Getij al (tweede dubbelklik). Open dan gewoon die.
-		if *browser && strings.Contains(err.Error(), "bind") {
-			log.Printf("%s is al in gebruik: Getij draait waarschijnlijk al. %s wordt geopend.", *addr, page)
-			if openBrowser(page) == nil {
-				time.Sleep(3 * time.Second)
-				return
-			}
-		}
-		log.Fatal(err)
+		log.Fatalf("Getij kan niet luisteren op %s: %v", *addr, err)
 	}
+	page := localURL(listener.Addr().String())
 	var discovery *lanDiscovery
 	if *lan {
 		discovery, err = startLANDiscovery(listener)
