@@ -48,7 +48,7 @@ type seaPlayer struct {
 	Course       int
 	Pattern      int
 	HomeX, HomeZ float64
-	VX, VZ       float64
+	VX, VY, VZ   float64
 }
 
 type seaState struct {
@@ -151,7 +151,7 @@ func (p *seaPilot) active() bool {
 
 func (p *seaPilot) snapshot() seaPlayer {
 	pose := p.seaPlayer
-	pose.VX, pose.VZ = p.vx, p.vz
+	pose.VX, pose.VY, pose.VZ = p.vx, p.vy, p.vz
 	return pose
 }
 

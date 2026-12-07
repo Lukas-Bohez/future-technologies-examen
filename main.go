@@ -238,6 +238,7 @@ func main() {
 	djiToken := flag.String("dji-token", "", "zet de brug voor de DJI-app (MSDK V5) aan met dit geheime token")
 	benchMock := flag.Bool("bench-mock", false, "start de tafelproef met een lokale nep-Tello")
 	browser := flag.Bool("browser", true, "open Getij in de standaardbrowser na het starten")
+	lan := flag.Bool("lan", true, "zoek andere Getij-servers op het lokale netwerk en speel in dezelfde zee")
 	flag.Parse()
 	if *benchMock && (*tello != "" || *telloCmd != "" || *telloArm || *djiToken != "") {
 		log.Fatal("gebruik -bench-mock zonder fysieke hardwareopties")
@@ -299,12 +300,16 @@ func main() {
 		}
 		log.Fatal(err)
 	}
-	discovery, err := startLANDiscovery(listener)
-	if err != nil {
-		log.Printf("LAN-ontdekking niet beschikbaar; Getij start solo: %v", err)
-	} else {
-		defer discovery.close()
-		log.Printf("LAN-ontdekking actief; de oudste server beheert de gedeelde zee")
+	var discovery *lanDiscovery
+	if *lan {
+		discovery, err = startLANDiscovery(listener)
+		if err != nil {
+			log.Printf("LAN-ontdekking niet beschikbaar; Getij start solo: %v", err)
+			discovery = nil
+		} else {
+			defer discovery.close()
+			log.Printf("LAN-ontdekking actief; de oudste server beheert de gedeelde zee")
+		}
 	}
 	log.Printf("Getij op %s · open %s · sluit dit venster om te stoppen", *addr, page)
 	if *browser {

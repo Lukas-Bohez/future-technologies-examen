@@ -20,13 +20,20 @@ function launch(B) {
   if (!B) throw Error('Babylon.js kon niet laden.');
   const canvas = el('sea');
   const engine = new B.Engine(canvas, true, {stencil:false});
+  const scene = new B.Scene(engine);
+  // Het cockpitvenster linksonder: 16:9, een vierde van de breedte, met een marge van 12 px.
+  const FULL_VIEW=new B.Viewport(0,0,1,1);
+  let pipView=new B.Viewport(.01,.02,.25,.25);
   function resize(){
     const pixels=canvas.clientWidth*canvas.clientHeight;
-    engine.setHardwareScalingLevel(Math.max(1,Math.sqrt(pixels/340000)));
+    engine.setHardwareScalingLevel(Math.max(1,Math.sqrt(pixels/520000)));
     engine.resize();
+    const w=canvas.clientWidth||1,h=canvas.clientHeight||1;
+    const pw=Math.max(150,Math.min(380,w*.26)),ph=Math.min(h*.42,pw*9/16);
+    pipView=new B.Viewport(12/w,12/h,pw/w,ph/h);
+    Object.assign(el('pip').style,{width:pw+'px',height:ph+'px'});
   }
   resize();
-  const scene = new B.Scene(engine);
   const sky = B.Color4.FromHexString('#b1d5d4ff');
   const storm = B.Color4.FromHexString('#738694ff');
   scene.clearColor = sky;
@@ -41,6 +48,15 @@ function launch(B) {
   cockpit.fov=COCKPIT_FOV;
   cockpit.minZ=.2;
   cockpit.maxZ=COCKPIT_FAR;
+  // Je eigen drone staat in een aparte laag: de volgcamera ziet hem, de cockpitcamera niet.
+  const EVERYONE=0x0FFFFFFF, OWN_DRONE=0x10000000;
+  camera.layerMask=EVERYONE|OWN_DRONE;
+  function useCameras(...cams){
+    const list=scene.activeCameras;
+    if(list.length===cams.length&&cams.every((c,i)=>list[i]===c))return;
+    list.length=0;
+    list.push(...cams);
+  }
   const focus=B.Vector3.Zero();
   const aspect=()=>canvas.width/Math.max(1,canvas.height);
   const light = new B.HemisphericLight('Daglicht', new B.Vector3(-.4,1,-.3), scene);
@@ -154,17 +170,23 @@ function launch(B) {
   const lamp=material('Lamp','#fff29a','#275b2f');
   const mark=box('Alarmlicht',.48,.3,.45,lamp);
   mark.parent=pilot;
+  pilot.layerMask=mark.layerMask=OWN_DRONE;
   mark.position.y=.36;
   const deckMaterial=material('Dek','#cfac72');
   const pad=box('Drijvend dek',3,.5,3,deckMaterial);
 
   let state='dek', fault='', stopReason='', t=0, p, matrices, agents=0, ownSlot=-1, ownHomeX=0, ownHomeZ=0;
+  // De server stuurt ~10 standen per seconde. Tussen twee standen rekent het scherm verder
+  // met de laatst gekende snelheid en glijdt het zacht naar de echte stand: geen schokken.
+  let serverT=0, serverAt=0;
+  const shown={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
+  const turn=a=>a-2*Math.PI*Math.round(a/(2*Math.PI));
   let networkMode='Solo';
   let routes=[], walkers=beachVisitors(), visitors=buildVisitors(B,scene,walkers), lastWorldUpdate=0;
   const civilianScale=.29;
   let gateIndex=-1,gatePattern=0;
   const civilian={};
-  let overview=false, firstPerson=false, cameraSnap=true, nextWorldUpdate=0, canReset=true;
+  let overview=false, firstPerson=false, inset=localStorage.getItem('getij-cockpitvenster')!=='uit', cameraSnap=true, nextWorldUpdate=0, canReset=true;
   let shared=false, online=false, pending=null, sending=null, revision=0, found=new Set();
   let connecting=!location.hostname.endsWith('github.io');
   let connectionAttempts=0;
@@ -241,18 +263,17 @@ function launch(B) {
     say('Vlieg richting kust. Richt je drone op een persoon en druk op F.');
   }
   function refreshCockpit(){
-    const eye=cockpitPose(p);
+    const eye=cockpitPose(shown);
     cockpit.position.set(eye.x,eye.y,eye.z);
     focus.set(eye.x+eye.fx,eye.y+eye.fy,eye.z+eye.fz);
     cockpit.setTarget(focus);
   }
   function takeExposure(){
-    const previous=scene.activeCamera;
-    const showPilot=pilot.isEnabled();
+    const previous=[...scene.activeCameras], viewport=cockpit.viewport;
     try{
       refreshCockpit();
-      scene.activeCamera=cockpit;
-      pilot.setEnabled(false);
+      cockpit.viewport=FULL_VIEW;
+      useCameras(cockpit);
       scene.render();
       const photo=document.createElement('canvas');
       photo.width=320;
@@ -260,8 +281,8 @@ function launch(B) {
       photo.getContext('2d').drawImage(canvas,0,0,photo.width,photo.height);
       return photo.toDataURL('image/jpeg',.82);
     }finally{
-      scene.activeCamera=previous;
-      pilot.setEnabled(showPilot);
+      cockpit.viewport=viewport;
+      useCameras(...previous);
     }
   }
   function capture(label,message,exposure){
@@ -358,6 +379,17 @@ function launch(B) {
     showCamera();
   }
   el('camera-mode').onclick=switchCamera;
+  const app=canvas.closest('main');
+  function toggleFullscreen(){
+    if(document.fullscreenElement)document.exitFullscreen();
+    else app.requestFullscreen?.().catch(()=>say('Volledig scherm is hier niet toegelaten.'));
+  }
+  el('fullscreen').onclick=toggleFullscreen;
+  document.addEventListener('fullscreenchange',()=>{
+    el('fullscreen').textContent=document.fullscreenElement?'Venster (V)':'Volledig scherm (V)';
+    resize();
+    canvas.focus({preventScroll:true});
+  });
   el('overview').onclick=()=>{
     overview=!overview;
     showCamera();
@@ -378,6 +410,12 @@ function launch(B) {
       if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();stop();return;}
       if(e.key.toLowerCase()==='f'&&!e.repeat){e.preventDefault();photograph();return;}
       if(e.key.toLowerCase()==='c'&&!e.repeat){e.preventDefault();switchCamera();return;}
+      if(e.key.toLowerCase()==='v'&&!e.repeat){e.preventDefault();toggleFullscreen();return;}
+      if(e.key.toLowerCase()==='p'&&!e.repeat){
+        e.preventDefault();inset=!inset;
+        localStorage.setItem('getij-cockpitvenster',inset?'aan':'uit');
+        return;
+      }
       if(key){e.preventDefault();keys.add(key);}
     });
   }
@@ -395,7 +433,7 @@ function launch(B) {
 
   reset();
   function receive(f) {
-    if(f.T<t)nextWorldUpdate=0;
+    if(f.T<t-1)nextWorldUpdate=0;
     if(revision!==f.Revision){
       revision=f.Revision;keys.clear();
       if(f.Mode==='dek'){cameraSnap=true;el('photo-preview').hidden=true;}
@@ -404,7 +442,9 @@ function launch(B) {
     ownSlot=f.Mode==='dek'?-1:f.Slot;
     ownHomeX=f.HomeX;ownHomeZ=f.HomeZ;
     canReset=f.CanReset;
-    state=f.Mode;t=f.T;fault=f.Fault;
+    state=f.Mode;fault=f.Fault;
+    serverT=f.T;serverAt=performance.now();
+    if(Math.abs(t-f.T)>.6)t=f.T;
     weather=f.Weather||{Kind:'',Since:0};
     search=f.Search;
     // Bij een vergrendelde zee zegt de server waarom (bv. de golfwacht-module). Altijd via textContent, nooit als HTML.
@@ -412,7 +452,7 @@ function launch(B) {
     if(stopReason)say('Noodstop: '+stopReason+'. Start een nieuwe oefening om opnieuw te vliegen.');
     p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,intervening:f.Intervening,alertIn:f.AlertIn,
       ring:f.Ring,course:f.Course,pattern:f.Pattern,assisted:f.Assisted,radioLimit:f.RadioLimit,trafficLimit:f.TrafficLimit,
-      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vz:f.VZ};
+      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vy:f.VY||0,vz:f.VZ};
     el('size').value=String(f.N);
     latestPeers.splice(0,latestPeers.length,...f.Peers);
     swarm(f.N);
@@ -485,23 +525,29 @@ function launch(B) {
   }
 
   function updatePeers(blend) {
+    const lead=Math.max(0,Math.min(.3,t-serverT));
     for(const f of latestPeers){
       let peer=peers.get(f.Slot);
       if(!peer){
         const mesh=pilot.clone('Piloot '+(f.Slot+1),null,true);
         mesh.material=peerMaterial;
+        mesh.layerMask=EVERYONE;
         mesh.position.set(f.X,f.Y,f.Z);
+        mesh.rotation.set(f.Pitch,f.Yaw,f.Roll);
         peer={mesh,pad:box('Dek piloot '+(f.Slot+1),3,.5,3,deckMaterial)};
         peers.set(f.Slot,peer);
       }
       const {mesh}=peer;
       mesh.setEnabled(f.Mode!=='onbekend');
       if(f.Mode!=='stil'){
-        mesh.position.x+=(f.X-mesh.position.x)*blend;
-        mesh.position.y+=(f.Y-mesh.position.y)*blend;
-        mesh.position.z+=(f.Z-mesh.position.z)*blend;
+        const moving=f.Mode==='vlucht'?lead:0;
+        mesh.position.x+=(f.X+(f.VX||0)*moving-mesh.position.x)*blend;
+        mesh.position.y+=(f.Y+(f.VY||0)*moving-mesh.position.y)*blend;
+        mesh.position.z+=(f.Z+(f.VZ||0)*moving-mesh.position.z)*blend;
       }
-      mesh.rotation.set(f.Pitch,f.Yaw,f.Roll);
+      mesh.rotation.x+=(f.Pitch-mesh.rotation.x)*blend;
+      mesh.rotation.y+=turn(f.Yaw-mesh.rotation.y)*blend;
+      mesh.rotation.z+=(f.Roll-mesh.rotation.z)*blend;
       peer.pad.position.set(f.HomeX,waveAt(f.HomeX,f.HomeZ,t)+.25,f.HomeZ);
     }
     for(const [slot,peer] of peers){
@@ -510,16 +556,19 @@ function launch(B) {
     }
   }
   function updateWorld(){
-    if(t<nextWorldUpdate&&t!==0)return;
-    const dt=Math.max(0,Math.min(.2,t-lastWorldUpdate));
+    // De golven (duizenden tegels) ~10 keer per seconde, drones en mensen elk beeld.
+    const dt=Math.max(0,Math.min(.1,t-lastWorldUpdate));
     lastWorldUpdate=t;
-    nextWorldUpdate=t+.095;
-    for(let i=0;i<seaTiles.length;i++){
-      const {x,z}=seaTiles[i];
-      paintWater(i,x,z,sea.matrices,sea.colors,t);
+    const slow=t>=nextWorldUpdate||t===0;
+    if(slow){
+      nextWorldUpdate=t+.095;
+      for(let i=0;i<seaTiles.length;i++){
+        const {x,z}=seaTiles[i];
+        paintWater(i,x,z,sea.matrices,sea.colors,t);
+      }
+      sea.mesh.thinInstanceBufferUpdated('matrix');
+      sea.mesh.thinInstanceBufferUpdated('color');
     }
-    sea.mesh.thinInstanceBufferUpdated('matrix');
-    sea.mesh.thinInstanceBufferUpdated('color');
     const humanPilots=latestPeers.filter(peer=>peer.Mode!=='onbekend').map(peer=>({x:peer.X,y:peer.Y,z:peer.Z,
       vx:peer.VX,vz:peer.VZ,priority:peer.Mode==='vlucht'||peer.Mode==='terugkeer'}));
     if(state!=='onbekend')humanPilots.push({...p,priority:state==='vlucht'||state==='terugkeer'});
@@ -542,6 +591,7 @@ function launch(B) {
     coast.update(t,found,targets,roundAt);
     for(const walker of walkers)stepBeachVisitor(walker,t,dt,walkers,emergencies,weather.Kind==='regen');
     visitors.update(t);
+    if(!slow)return;
     const report=smart?routes.slice(0,6).map((route,i)=>(i===0?'Reddingsdrone':'Drone '+(i+1))+' '+route.task).join(' · '):'Belastingproef: '+agents+' toestellen';
     const decisions=el('civilian-decisions');
     if(decisions.textContent!==report)decisions.textContent=report;
@@ -554,10 +604,17 @@ function launch(B) {
   let started=false, lastRender=0;
   function render(){
     const now=performance.now();
-    if(now-lastRender<25)return;
+    if(now-lastRender<6)return;
     const dt=lastRender?Math.min(.06,(now-lastRender)/1000):0;
     lastRender=now;
-    if(!shared&&state!=='stil')t+=dt;
+    if(state!=='stil'){
+      if(!shared)t+=dt;
+      else{
+        // Eigen klok tussen twee serverstanden, zacht bijgestuurd naar de serverklok.
+        const est=serverT+Math.min(.35,(now-serverAt)/1000);
+        t=Math.abs(est-t)>.6?est:t+dt+(est-t-dt)*Math.min(1,dt*5);
+      }
+    }
     if(!shared&&nextRound>0&&t>=nextRound){
       round++;nextRound=0;roundAt=t;targets=peopleForRound(round);
       showFound([]);say('Nieuwe oproep. Volg de rode bakens.');
@@ -570,39 +627,52 @@ function launch(B) {
     scene.clearColor=badWeather?storm:sky;
     light.intensity=1.15-.48*strength;
     el('rain').hidden=weather.Kind!=='regen';
-    pilot.position.set(p.x,p.y,p.z);
-    pilot.rotation.set(p.pitch||0,p.yaw||0,p.roll||0);
+    // Getoonde stand: in de multiplayer vooruitgerekend met de snelheid en zacht bijgestuurd.
+    const lead=shared&&state==='vlucht'?Math.max(0,Math.min(.3,t-serverT)):0;
+    const goalX=p.x+(p.vx||0)*lead, goalY=p.y+(p.vy||0)*lead, goalZ=p.z+(p.vz||0)*lead;
+    const follow=!shared||cameraSnap||Math.hypot(goalX-shown.x,goalY-shown.y,goalZ-shown.z)>8?1:1-Math.exp(-14*dt);
+    shown.x+=(goalX-shown.x)*follow;shown.y+=(goalY-shown.y)*follow;shown.z+=(goalZ-shown.z)*follow;
+    shown.pitch+=((p.pitch||0)-shown.pitch)*follow;
+    shown.roll+=((p.roll||0)-shown.roll)*follow;
+    shown.yaw+=turn((p.yaw||0)-shown.yaw)*follow;
+    pilot.position.set(shown.x,shown.y,shown.z);
+    pilot.rotation.set(shown.pitch,shown.yaw,shown.roll);
     const showCockpit=firstPerson&&!overview;
-    pilot.setEnabled(fault!=='telemetrie'&&!showCockpit);
+    pilot.setEnabled(fault!=='telemetrie');
     const warning=state==='vlucht'&&(p.warning||p.alertIn>0);
     mark.material.emissiveColor=warning?heightWarn:heightOK;
     mark.visibility=warning&&!reduced.matches&&t%1>.5?.25:1;
 
-    const sin=Math.sin(p.yaw||0), cos=Math.cos(p.yaw||0);
+    const sin=Math.sin(shown.yaw), cos=Math.cos(shown.yaw);
     if(overview){
       goal.set(-29,38,-43);
       look.set(0,1,6);
     }else if(!showCockpit){
-      let behindX=p.x-5.3*sin, behindZ=p.z-5.3*cos;
-      let above=Math.max(p.y+2,surface(behindX,behindZ,t,waveAt)+1.1);
-      if((p.z>60&&p.z<72&&Math.abs(p.x)<3&&p.y<9)||flightBlocked(behindX,above,behindZ)){
-        behindX=p.x-3.1*sin;behindZ=p.z-3.1*cos;above=p.y+1.05;
+      let behindX=shown.x-5.3*sin, behindZ=shown.z-5.3*cos;
+      let above=Math.max(shown.y+2,surface(behindX,behindZ,t,waveAt)+1.1);
+      if((shown.z>60&&shown.z<72&&Math.abs(shown.x)<3&&shown.y<9)||flightBlocked(behindX,above,behindZ)){
+        behindX=shown.x-3.1*sin;behindZ=shown.z-3.1*cos;above=shown.y+1.05;
       }
       goal.set(behindX,above,behindZ);
-      look.set(p.x+3.4*sin,p.y-.65,p.z+3.4*cos);
+      look.set(shown.x+3.4*sin,shown.y-.65,shown.z+3.4*cos);
     }
     const blend=cameraSnap?1:1-Math.exp(-7*dt);
+    refreshCockpit();
     if(showCockpit){
-      refreshCockpit();
-      scene.activeCamera=cockpit;
+      cockpit.viewport=FULL_VIEW;
+      useCameras(cockpit);
     }else{
       B.Vector3.LerpToRef(camera.position,goal,blend,camera.position);
       B.Vector3.LerpToRef(view,look,blend,view);
       camera.setTarget(view);
-      scene.activeCamera=camera;
+      // Het cockpitbeeld loopt linksonder mee als klein venster.
+      cockpit.viewport=pipView;
+      if(fault==='telemetrie'||!inset)useCameras(camera);
+      else useCameras(camera,cockpit);
     }
+    el('pip').hidden=showCockpit||fault==='telemetrie'||!inset;
     cameraSnap=false;
-    updatePeers(blend);
+    updatePeers(1-Math.exp(-14*dt));
     updateWorld();
     updateSearch(dt);
     const passed=p.ring||0;
