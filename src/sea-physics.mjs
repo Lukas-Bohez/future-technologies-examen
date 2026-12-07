@@ -31,6 +31,7 @@ export function terrainUnderDrone(x,z,t,scale=1,flightY=Infinity,waveAt=wave) {
 export const hullDepth=.24;
 export function returnToDeck(p,dt,t,people=PEOPLE,waveAt=wave,speed=5) {
   if(dt<=0)return false;
+  p.turnRemaining=0;
   const distance=Math.hypot(p.x,p.z);
   p.pitch=p.roll=0;
   p.vx=p.vy=p.vz=p.alertIn=0;
@@ -137,9 +138,16 @@ export function advancePilot(p, input, dt, t, people=PEOPLE,traffic=[],waveAt=wa
     course=forestCourse(p.pattern);
   }
   const ring=course[p.ring||0];
+  let turnDelta=(input.yaw||0)*dt*1.6;
+  if(input.yaw)p.turnRemaining=0;
+  const turning=p.turnRemaining>0;
+  if(turning){
+    turnDelta=Math.min(p.turnRemaining,dt*1.6);
+    p.turnRemaining-=turnDelta;
+  }
   const len=Math.max(1,Math.hypot(input.x,input.z));
-  const side=input.x/len, forward=input.z/len;
-  p.yaw=((p.yaw||0)+(input.yaw||0)*dt*1.6)%(2*Math.PI);
+  const side=turning?0:input.x/len, forward=turning?0:input.z/len;
+  p.yaw=((p.yaw||0)+turnDelta)%(2*Math.PI);
   const sin=Math.sin(p.yaw), cos=Math.cos(p.yaw);
   const weight=1-Math.exp(-4*dt);
   const ease=(current,target)=>(current||0)+(target-(current||0))*weight;

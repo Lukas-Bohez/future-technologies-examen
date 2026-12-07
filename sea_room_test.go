@@ -542,6 +542,30 @@ func TestCockpitfotoBegrenstWerkelijkeAfstand(t *testing.T) {
 	}
 }
 
+func TestGedeeldeKeeropdrachtGeldtEnkelTijdensEenVlucht(t *testing.T) {
+	now := time.Now()
+	room := newSea(now)
+	command := seaCommand{Action: "turnaround", Client: "piloot01"}
+	if room.apply(command, now) || !room.takeoff(command.Client, now) || !room.apply(command, now) {
+		t.Fatal("keeropdracht moet alleen tijdens de vlucht slagen")
+	}
+	pilot := room.pilots[command.Client]
+	pilot.input.Z = 1
+	for i := 0; pilot.turnRemaining > 0 && i < 60; i++ {
+		pilot.advance(.05, float64(i)*.05, nil, seaWeather{})
+	}
+	if math.Abs(pilot.Yaw-math.Pi) > 1e-8 || pilot.Z != 0 {
+		t.Fatalf("drone draaide niet ter plaatse: %+v", pilot.seaPose)
+	}
+	if !room.apply(command, now) || !room.apply(seaCommand{Action: "fault", Fault: "batterij", Client: command.Client}, now) {
+		t.Fatal("storing moet de keeropdracht overnemen")
+	}
+	pilot.advance(.05, 2, nil, seaWeather{})
+	if pilot.turnRemaining != 0 || room.apply(command, now) {
+		t.Fatal("keeropdracht mag niet hervatten tijdens een terugkeer")
+	}
+}
+
 func TestGedeeldeBoostVersneltHorizontaal(t *testing.T) {
 	start := seaPlayer{seaPose: seaPose{Mode: "vlucht", Y: 12}}
 	normal := seaPilot{seaPlayer: start, input: seaCommand{Z: 1}}

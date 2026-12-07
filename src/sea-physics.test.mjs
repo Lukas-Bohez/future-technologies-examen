@@ -58,6 +58,20 @@ test('De drone vliegt in neusrichting, kantelt en remt geleidelijk af',()=>{
   assert.ok(p.vx>0&&p.vx<vx&&p.pitch>0&&p.pitch<pitch);
 });
 
+test('Automatisch keren remt de drone af en eindigt na een halve draai',()=>{
+  const p={x:0,z:0,y:8,turnRemaining:Math.PI};
+  const input={x:0,y:0,z:1};
+  for(let n=0;p.turnRemaining&&n<60;n++)advancePilot(p,input,.05,n*.05,[],[],()=>0);
+  assert.ok(Math.abs(p.yaw-Math.PI)<1e-8);
+  assert.equal(p.z,0);
+  advancePilot(p,input,.05,2,[],[],()=>0);
+  assert.ok(p.z<0);
+  p.turnRemaining=Math.PI;
+  advancePilot(p,{...input,yaw:-1},.05,2.05,[],[],()=>0);
+  assert.equal(p.turnRemaining,0);
+  assert.ok(p.yaw<Math.PI);
+});
+
 test('Boost versnelt horizontaal en stopt bij loslaten',()=>{
   const normal={x:0,z:0,y:12}, boosted={...normal};
   const input={x:0,y:0,z:1};

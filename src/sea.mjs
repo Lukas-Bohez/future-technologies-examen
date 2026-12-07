@@ -11,6 +11,7 @@ import {createSwarm,stepSwarm,swarmReport} from './swarm.mjs';
 import {balloonsAt,birdsAt} from './hazards.mjs';
 import {weatherActive,weatherStrength} from './sea-weather.mjs';
 import {advanceScoutSearch,scoutPose,startScoutSearch} from './sea-search.mjs';
+import {flightVoice} from './sea-voice.mjs';
 import {buildHazards} from './hazards-view.mjs';
 
 const el = id => document.getElementById(id);
@@ -392,6 +393,13 @@ function launch(B) {
     if(action==='reset')el('fly').disabled=true;
   }
   function stop(){if(shared)order('stop');else halt();}
+  function turnAround(){
+    if(state!=='vlucht'||(shared&&(!online||pending?.action==='stop'||sending?.action==='stop')))return;
+    if(shared)order('turnaround');
+    else if(!p.turnRemaining)p.turnRemaining=Math.PI;
+    say('Je drone remt en draait 180° naar rechts.');
+  }
+  const setVoiceEnabled=flightVoice(el('voice-turn'),el('voice-status'),turnAround);
   function start(){
     if(state!=='dek'||el('fly').disabled)return;
     canvas.focus({preventScroll:true});
@@ -567,6 +575,7 @@ function launch(B) {
       if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT')return;
       if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();stop();return;}
       if(e.key.toLowerCase()==='f'&&!e.repeat){e.preventDefault();photograph();return;}
+      if(e.key.toLowerCase()==='h'&&!e.repeat){e.preventDefault();turnAround();return;}
       if(e.key.toLowerCase()==='c'&&!e.repeat){e.preventDefault();switchCamera();return;}
       if(e.key.toLowerCase()==='v'&&!e.repeat){e.preventDefault();toggleFullscreen();return;}
       if(e.key.toLowerCase()==='p'&&!e.repeat){
@@ -919,6 +928,7 @@ function launch(B) {
     el('reticle').classList.toggle('ready',ready);
     const starting=['start','reset'].includes(pending?.action)||['start','reset'].includes(sending?.action);
     el('fly').disabled=connecting||badWeather||state!=='dek'||(shared&&(!online||starting||latestPeers.length>=8));
+    setVoiceEnabled(state==='vlucht'&&(!shared||online)&&pending?.action!=='stop'&&sending?.action!=='stop');
     el('relocate-radio').disabled=connecting||state!=='vlucht'||(shared&&!online)||pending?.action==='relocate'||sending?.action==='relocate';
     el('size').disabled=shared?!canReset:state!=='dek';
     el('again').disabled=shared&&!canReset;

@@ -19,7 +19,7 @@ import (
 )
 
 //go:embed index.html bos.html ocean.html ocean.css hardware.html src/hardware.mjs src/sea.mjs src/sea-camera.mjs src/sea-physics.mjs src/sea-weather.mjs src/coast.mjs src/coast-layout.json src/civilians.mjs src/flight-safety.mjs src/hazards.mjs src/hazards-view.mjs src/swarm.mjs
-//go:embed src/procedural-world.mjs src/world-chunks.mjs src/world-objectives.mjs src/sea-search.mjs
+//go:embed src/procedural-world.mjs src/world-chunks.mjs src/world-objectives.mjs src/sea-search.mjs src/sea-voice.mjs
 var assets embed.FS
 
 type drone struct {

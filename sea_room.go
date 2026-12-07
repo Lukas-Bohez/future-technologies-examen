@@ -98,6 +98,7 @@ type seaPilot struct {
 	radioX, radioZ      float64
 	hasRadio            bool
 	courseNext          float64
+	turnRemaining       float64
 	heartbeat, lastSeen time.Time
 }
 
@@ -277,13 +278,22 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 		return
 	}
 	if p.Mode == "terugkeer" {
+		p.turnRemaining = 0
 		p.returnToDeck(dt, t, people, weather, seed...)
 		return
 	}
 	dx, dz := p.input.X, p.input.Z
+	turnDelta := p.input.Yaw * dt * 1.6
+	if p.input.Yaw != 0 {
+		p.turnRemaining = 0
+	} else if p.turnRemaining > 0 {
+		turnDelta = math.Min(p.turnRemaining, dt*1.6)
+		p.turnRemaining -= turnDelta
+		dx, dz = 0, 0
+	}
 	norm := math.Max(1, math.Hypot(dx, dz))
 	side, forward := dx/norm, dz/norm
-	p.Yaw = math.Mod(p.Yaw+p.input.Yaw*dt*1.6, 2*math.Pi)
+	p.Yaw = math.Mod(p.Yaw+turnDelta, 2*math.Pi)
 	sin, cos := math.Sincos(p.Yaw)
 	weight := 1 - math.Exp(-4*dt)
 	p.Pitch += (forward*.35 - p.Pitch) * weight
@@ -604,6 +614,10 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		}
 		pilot.input = c
 		pilot.heartbeat = now
+	case "turnaround":
+		if pilot.turnRemaining == 0 {
+			pilot.turnRemaining = math.Pi
+		}
 	case "relocate":
 		// Alle dekken, ook die van spelers die nog moeten starten, blijven bereikbaar.
 		if math.Hypot(pilot.X, pilot.Z) > seaCoast.Radio.Range-seaDeckRadius {

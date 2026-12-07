@@ -19,6 +19,8 @@ Start de vlucht. Met **Z/S** kantel je de neus en vlieg je voor- of achteruit. M
 
 Kies **QWERTY** bij Toetsenbord voor **W/S** vooruit en achteruit, **A/D** zijwaarts en **E/Q** stijgen en dalen. Wissel met **C** tussen volgcamera en cockpitcamera, of zet met **P** het kleine cockpitvenster aan. Zoek de rode bakens, breng iemand binnen 18 spelmeter in het cockpitbeeld en druk op **F** zodra het vizier oplicht. Hetzelfde bereik geldt voor de fles. Ook vanuit de volgcamera neemt **F** een cockpitfoto. De foto blijft in je browser. In multiplayer delen spelers de reddingsteller en de nieuwe oproepen.
 
+Tijdens een vlucht laat **H** de drone afremmen en 180° draaien. Met de knop **Zeg Howest** kun je hetzelfde met je stem doen. De knop verschijnt op HTTPS of localhost als de browser lokale spraakherkenning ondersteunt. Je browser kan bij het eerste gebruik een taalpakket downloaden. [Lokale spraakherkenning](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API)
+
 De autonome drones verkennen de kust. Civiele drones maken plaats voor de reddingsdrone en wijken uit voor ballonnen en meeuwen. Onder **Wat doen de drones en strandbezoekers?** zie je hun actuele beslissingen. Via **Civiele drones** kies je zes of twaalf toestellen, of de grote zwerm met 1.000 toestellen die elk een bestemming kiezen en onderling afstand houden.
 
 De hoogtewaarschuwing kijkt tot 1,5 seconde vooruit. Ze projecteert de huidige snelheid en berekent de golf- en terreinhoogte onder het voorspelde pad. De waarschuwing toont de geschatte tijd tot de dalingsgrens. Bij het bereiken van de grens houdt de simulator de drone op veilige hoogte.
