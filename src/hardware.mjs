@@ -13,6 +13,7 @@ function show(id, text) {
 
 function render() {
   const enabled = typeof hardware?.connected === 'boolean';
+  el('bench-mode').hidden = hardware?.mock !== true;
   const fromPilot = enabled && measurement?.status === 'uitgeschakeld';
   const sample = fromPilot ? hardware : measurement;
   const fresh = fromPilot || sample?.status === 'ontvangen';

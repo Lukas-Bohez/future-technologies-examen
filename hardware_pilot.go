@@ -19,6 +19,7 @@ import (
 type hardwarePilot struct {
 	pilot   *tello.Pilot
 	dji     *djiBridge // enkel met -dji-token
+	mock    bool
 	mu      sync.Mutex
 	weather tello.Weather
 }
@@ -40,21 +41,32 @@ func startHardwarePilot(cmdAddr string, armed bool, status *droneStatus) (*hardw
 
 // newHardwarePilot werkt met elke verbinding: een Tello over UDP of de DJI-app via de brug.
 func newHardwarePilot(link tello.Link, name string, armed bool, status *droneStatus) *hardwarePilot {
-	cfg := tello.DefaultConfig()
-	cfg.Armed = armed
 	read := func() telemetry.Measurement {
 		if status == nil {
 			return telemetry.Measurement{Status: "onbekend", Reason: "geen telemetrie-ontvanger (-tello-listen)"}
 		}
 		return status.snapshot(time.Now())
 	}
+	return runHardwarePilot(link, name, armed, read, nil)
+}
+
+func runHardwarePilot(link tello.Link, name string, armed bool, read func() telemetry.Measurement, done <-chan struct{}) *hardwarePilot {
+	cfg := tello.DefaultConfig()
+	cfg.Armed = armed
 	h := &hardwarePilot{pilot: tello.NewPilot(cfg, link, read)}
 	go func() {
-		for now := range time.NewTicker(100 * time.Millisecond).C {
-			h.mu.Lock()
-			w := h.weather
-			h.mu.Unlock()
-			h.pilot.Tick(now, w)
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case now := <-ticker.C:
+				h.mu.Lock()
+				w := h.weather
+				h.mu.Unlock()
+				h.pilot.Tick(now, w)
+			}
 		}
 	}()
 	if armed {
@@ -63,6 +75,13 @@ func newHardwarePilot(link tello.Link, name string, armed bool, status *droneSta
 		log.Printf("Piloot naar %s (niet gewapend: verbinden, noodstop en landen, geen opstijgen)", name)
 	}
 	return h
+}
+
+func (h *hardwarePilot) status() any {
+	return struct {
+		tello.Status
+		Mock bool `json:"mock,omitempty"`
+	}{Status: h.pilot.Status(), Mock: h.mock}
 }
 
 func (h *hardwarePilot) serve(w http.ResponseWriter, r *http.Request) {
@@ -88,11 +107,11 @@ func (h *hardwarePilot) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := h.do(c, time.Now()); err != nil {
 			w.WriteHeader(http.StatusConflict)
-			json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "status": h.pilot.Status()})
+			json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "status": h.status()})
 			return
 		}
 	}
-	json.NewEncoder(w).Encode(h.pilot.Status())
+	json.NewEncoder(w).Encode(h.status())
 }
 
 func (h *hardwarePilot) do(c pilotCommand, now time.Time) error {

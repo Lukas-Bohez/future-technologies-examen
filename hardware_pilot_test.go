@@ -130,6 +130,29 @@ func TestHardwareUitgeschakeld(t *testing.T) {
 	}
 }
 
+func TestHardwaretafelMetNepTello(t *testing.T) {
+	hw, closeBench, err := startBenchMock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(closeBench)
+	h := withHardware((&room{}).handler(), hw)
+	page := httptest.NewRecorder()
+	h.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/hardware.html", nil))
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "bench-mode") {
+		t.Fatalf("Hardwaretafel ontbreekt: %d", page.Code)
+	}
+	for _, step := range []string{"connect", "test-kill", "kill"} {
+		rec := post(t, h, "/api/hardware/pilot", `{"action":"`+step+`"}`, "")
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"mock":true`) {
+			t.Fatalf("%s: %d %s", step, rec.Code, rec.Body)
+		}
+	}
+	if s := hw.pilot.Status(); s.Armed || !s.Killed || !s.KillTested || s.Battery == nil || *s.Battery != 74 {
+		t.Fatalf("onverwachte oefentoestand: %+v", s)
+	}
+}
+
 func TestOnbekendeOpdracht(t *testing.T) {
 	_, h := hardwareRig(t, true)
 	for _, body := range []string{`{"action":"flip"}`, `{"action":"rc","rc":"1 2"}`, `{"action":"weather","wind_mps":-3}`} {

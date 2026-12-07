@@ -39,6 +39,10 @@ De twee seconden worden gemeten vanaf ontvangst door Go. Tello State vermeldt ge
 
 ## Repetitie zonder toestel
 
+Start `go run . -bench-mock` en open [de Hardwaretafel](http://127.0.0.1:4175/hardware.html). Kies **Verbind met toestel**, **Test noodstop op de grond** en daarna **Noodstop**. De pagina markeert deze sessie als oefening. De knoppen spreken een nep-Tello op de servercomputer aan.
+
+### Repetitie met wegvallende telemetrie
+
 1. Start `go run . -tello-listen 127.0.0.1:8890`.
 2. Open [de Hardwaretafel](http://127.0.0.1:4175/hardware.html). Als alternatief kun je [de JSON-route](http://127.0.0.1:4175/api/hardware/telemetry) rechtstreeks openen.
 3. Draai in een tweede terminal `go run ./cmd/dronebench -demo-to 127.0.0.1:8890`. De batterij gaat van 74% naar 15%, het signaal valt vier seconden weg en komt terug op 14%. Tijdens de onderbreking verdwijnen de batterij- en hoogtewaarden. De zender gebruikt synthetische Tello State-pakketten op het lokale loopback-adres.

@@ -235,7 +235,11 @@ func main() {
 	telloCmd := flag.String("tello-cmd", "", "optioneel commando-adres van een Tello EDU, bv. 192.168.10.1:8889")
 	telloArm := flag.Bool("tello-arm", false, "laat opstijgen toe met Tello of DJI (enkel in een afgebakende proefzone)")
 	djiToken := flag.String("dji-token", "", "zet de brug voor de DJI-app (MSDK V5) aan met dit geheime token")
+	benchMock := flag.Bool("bench-mock", false, "start de tafelproef met een lokale nep-Tello")
 	flag.Parse()
+	if *benchMock && (*tello != "" || *telloCmd != "" || *telloArm || *djiToken != "") {
+		log.Fatal("gebruik -bench-mock zonder fysieke hardwareopties")
+	}
 	r := &room{sea: newSea(time.Now()), state: newFlight(64), clients: make(map[chan []byte]bool)}
 	if *tello != "" {
 		status, err := listenForDrone(*tello, *source)
@@ -245,6 +249,15 @@ func main() {
 		r.droneStatus = status
 	}
 	var hw *hardwarePilot
+	if *benchMock {
+		var closeBench func()
+		var err error
+		hw, closeBench, err = startBenchMock()
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer closeBench()
+	}
 	if *telloCmd != "" && *djiToken != "" {
 		log.Fatal("kies -tello-cmd of -dji-token, niet allebei")
 	}
