@@ -4,16 +4,16 @@ import "math"
 
 const arenaX = -31.0
 const arenaZ = 0.0
+const arenaHeight = 8.4
+
+type arenaObstacle struct{ x, z, radius float64 }
 
 func arenaEase(t float64) float64 {
 	t = math.Max(0, math.Min(1, t))
 	return t * t * (3 - 2*t)
 }
 
-func arenaCollision(x, y, z, t float64) bool {
-	if y >= 8.4 || math.Abs(x-arenaX) > 17 || math.Abs(z-arenaZ) > 15 {
-		return false
-	}
+func arenaObstacles(t float64) [5]arenaObstacle {
 	round := int(math.Floor(t / 6))
 	phase := t - float64(round)*6
 	robotAttacks := round%2 == 0
@@ -29,12 +29,10 @@ func arenaCollision(x, y, z, t float64) bool {
 		robotX, beastX = arenaX-6+drive*3.1, arenaX+6+dodge*.8
 		robotZ, beastZ = arenaZ+lane*drive, arenaZ-lane*dodge*3.6
 	}
-	if math.Hypot(x-robotX, z-robotZ) < 2.9 || math.Hypot(x-beastX, z-beastZ) < 3.1 ||
-		math.Hypot(x-(arenaX-12), z-(arenaZ-12)) < 2.6 || math.Hypot(x-(arenaX-12), z-(arenaZ+12)) < 2.6 {
-		return true
-	}
+	obstacles := [5]arenaObstacle{{robotX, robotZ, 2.9}, {beastX, beastZ, 3.1},
+		{arenaX - 12, arenaZ - 12, 2.6}, {arenaX - 12, arenaZ + 12, 2.6}}
 	if phase < 1.6 || phase >= 2.8 {
-		return false
+		return obstacles
 	}
 	sourceX, sourceZ, direction, arc := beastX, beastZ, -1.0, 1.75
 	if robotAttacks {
@@ -45,7 +43,35 @@ func arenaCollision(x, y, z, t float64) bool {
 	}
 	swing := arenaEase((phase - 1.6) / 1.05)
 	strikeX, strikeZ := sourceX+direction*(2.1+swing*5.7), sourceZ+lane*math.Sin(math.Pi*swing)*arc
-	return math.Hypot(x-strikeX, z-strikeZ) < 2.65
+	obstacles[4] = arenaObstacle{strikeX, strikeZ, 2.65}
+	return obstacles
+}
+
+func arenaCollision(x, y, z, t float64) bool {
+	if y >= arenaHeight || math.Abs(x-arenaX) > 17 || math.Abs(z-arenaZ) > 15 {
+		return false
+	}
+	for _, obstacle := range arenaObstacles(t) {
+		if math.Hypot(x-obstacle.x, z-obstacle.z) < obstacle.radius {
+			return true
+		}
+	}
+	return false
+}
+
+// De Golfwacht gebruikt dezelfde bewegende volumes als de uitwijklogica.
+func arenaNearest(x, y, z, t float64) float64 {
+	if y >= arenaHeight+nabijBereik || math.Abs(x-arenaX) > 17+nabijBereik || math.Abs(z-arenaZ) > 15+nabijBereik {
+		return nabijBereik
+	}
+	best, vertical := nabijBereik, math.Max(0, y-arenaHeight)
+	for _, obstacle := range arenaObstacles(t) {
+		if obstacle.radius > 0 {
+			horizontal := math.Max(0, math.Hypot(x-obstacle.x, z-obstacle.z)-obstacle.radius)
+			best = math.Min(best, math.Hypot(horizontal, vertical))
+		}
+	}
+	return best
 }
 
 func arenaLanding(x, y, z float64) (float64, float64, bool) {
@@ -78,9 +104,13 @@ func (p *seaPilot) dodgeArena(t float64) {
 	p.AlertIn = arenaForecast(p.X, p.Y, p.Z, p.vx, p.vy, p.vz, t)
 	p.Ontwijkt = ""
 	if p.AlertIn == 0 {
+		if t < p.arenaAlertUntil {
+			p.Ontwijkt = "arena"
+		}
 		return
 	}
 	p.Ontwijkt = "arena"
+	p.arenaAlertUntil = t + 1.15
 	climb := math.Max(p.vy, 4.7)
 	for _, direction := range [2]float64{1, -1} {
 		vx, vz := p.vz*direction*.75, -p.vx*direction*.75

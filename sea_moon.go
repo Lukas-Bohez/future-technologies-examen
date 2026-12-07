@@ -55,8 +55,11 @@ func (s *seaRoom) crossMoonGate(p *seaPilot) bool {
 	}
 	to.Mode, to.Gap = "vlucht", to.Y
 	p.seaPose = to
+	p.nabijKlaar = false
 	p.input = seaCommand{}
 	p.vx, p.vy, p.vz, p.turnRemaining = 0, 0, 0, 0
+	p.arenaAlertUntil = 0
+	p.trainingForRealm()
 	return true
 }
 
@@ -95,6 +98,7 @@ func (p *seaPilot) advanceMoon(dt, t float64) {
 	p.Roll += (-side*.15 - p.Roll) * weight
 	if landing {
 		p.AlertIn, p.Ontwijkt = 0, ""
+		p.arenaAlertUntil = 0
 	} else {
 		p.dodgeArena(t)
 	}

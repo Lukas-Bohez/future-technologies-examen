@@ -491,6 +491,7 @@ function launch(B) {
   function afterPortal(){
     overview=false;
     keys.clear();
+    if(p.training?.Kind)el('training-type').value=p.training.Kind;
     showCamera();
     say(p.realm==='maan'?'Maanmodus. Links ligt de arena. Vooruit liggen de bakens van de lavatunnel.':'Terug aan de kust. De rotors zijn actief.');
   }
@@ -794,7 +795,7 @@ function launch(B) {
       const f=await res.json();
       if(!Array.isArray(f.Peers))throw Error();
       const photographed=cmd?.action==='photo'?targets.find(target=>target.id===cmd.target):null;
-      networkMode=res.headers.get('X-Getij-Network')||'Solo';
+      networkMode=res.headers.get('X-Getij-Network')||'Multiplayer';
       shared=online=true;
       connecting=false;
       receive(f);
@@ -1039,7 +1040,7 @@ function launch(B) {
     pilot.setEnabled(fault!=='telemetrie');
     const flying=state==='vlucht'||state==='terugkeer';
     updatePropulsion(moon,flying,flying&&!reduced.matches?t:0,Math.abs(p.vy||0)+Math.hypot(p.vx||0,p.vz||0)*.25);
-    const warning=state==='vlucht'&&(p.warning||p.alertIn>0);
+    const warning=state==='vlucht'&&(p.warning||p.alertIn>0||p.dodging==='arena');
     mark.material.emissiveColor=warning?heightWarn:heightOK;
     mark.visibility=warning&&!reduced.matches&&t%1>.5?.25:1;
 

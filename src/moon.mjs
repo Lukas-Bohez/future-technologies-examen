@@ -18,7 +18,11 @@ export function crossMoonGate(p){
   const gate=toMoon?MOON_GATE:EARTH_GATE;
   Object.assign(p,{...gate,realm:toMoon?'maan':'',gap:gate.y,yaw:toMoon?0:Math.PI,
     vx:0,vy:0,vz:0,pitch:0,roll:0,alertIn:0,warning:false,intervening:false,assisted:false,
-    radioLimit:false,trafficLimit:false,dodging:'',turnRemaining:0});
+    radioLimit:false,trafficLimit:false,dodging:'',turnRemaining:0,arenaAlertUntil:0});
+  const history=p.trainingHistory??={};
+  if(p.training?.Kind)history[p.training.Kind]=p.training;
+  const Kind=toMoon?'grot':'bos';
+  p.training=history[Kind]??{Kind,Passed:0,Complete:false};
 }
 
 function inBranch(x,z){
@@ -66,7 +70,9 @@ export function advanceMoon(p,input,dt,landing=false,time=0){
   p.pitch+=(forward*.15-p.pitch)*weight;
   p.roll+=(-side*.15-p.roll)*weight;
   p.alertIn=landing?0:dodgeArena(p,time);
-  p.dodging=p.alertIn?'arena':'';
+  if(landing)p.arenaAlertUntil=0;
+  else if(p.alertIn)p.arenaAlertUntil=time+1.15;
+  p.dodging=time<p.arenaAlertUntil?'arena':'';
   let x=p.x+p.vx*dt,z=p.z+p.vz*dt;
   p.radioLimit=Math.hypot(x,z)>MOON_RANGE;
   if(p.radioLimit||moonBlocked(x,p.y,z)||arenaCollision(x,p.y+p.vy*dt,z,time+dt)){

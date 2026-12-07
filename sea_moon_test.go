@@ -11,12 +11,13 @@ func TestMaanpoortHoudtSpelersEnWeerPerWereld(t *testing.T) {
 	s.takeoff("piloot01", now)
 	s.takeoff("piloot02", now)
 	a, b := s.pilots["piloot01"], s.pilots["piloot02"]
+	a.Training = seaTraining{Kind: "bos", Passed: 2}
 	command := seaCommand{Action: "portal", Client: "piloot01", Revision: s.revision}
 	if s.apply(command, now) {
 		t.Fatal("poort werkt buiten bereik")
 	}
 	a.X, a.Y, a.Z = earthGate.X, earthGate.Y, earthGate.Z
-	if !s.apply(command, now) || a.Realm != moonRealm || a.Z != moonGate.Z || b.Realm != "" {
+	if !s.apply(command, now) || a.Realm != moonRealm || a.Z != moonGate.Z || b.Realm != "" || a.Training.Kind != "grot" {
 		t.Fatal("poort verplaatst niet uitsluitend de aanvrager")
 	}
 	if s.apply(seaCommand{Action: "relocate", Client: "piloot01", Revision: s.revision}, now) {
@@ -27,8 +28,15 @@ func TestMaanpoortHoudtSpelersEnWeerPerWereld(t *testing.T) {
 		t.Fatal("regen op aarde mag de maanvlucht niet afbreken")
 	}
 	s.weather = seaWeather{}
+	a.Training.Passed = 1
 	if !s.apply(command, now) || a.Realm != "" || a.Z != earthGate.Z {
 		t.Fatal("terugkeerpoort brengt de piloot niet naar zee")
+	}
+	if a.Training.Kind != "bos" || a.Training.Passed != 2 {
+		t.Fatal("de kustpoort herstelt het bosparcours niet")
+	}
+	if !s.apply(command, now) || a.Training.Kind != "grot" || a.Training.Passed != 1 {
+		t.Fatal("de maanpoort herstelt de maanredding niet")
 	}
 }
 
@@ -65,6 +73,10 @@ func TestMaanarenaVoorspeltBotsingEnBlijftVrijBijTerugkeer(t *testing.T) {
 	if p.AlertIn != 1 || p.Ontwijkt != "arena" || p.vy <= 0 ||
 		arenaForecast(p.X, p.Y, p.Z, p.vx, p.vy, p.vz, 1.8) != 0 {
 		t.Fatal("de aangepaste vliegbaan moet vrij blijven vóór de aanval")
+	}
+	p.X, p.Y, p.Z = -31, 5, 4
+	if p.nabij(1.8) >= 1.2 || p.nabij(4) <= 1.2 {
+		t.Fatal("Golfwacht moet de naderende aanval apart van de vloer meten")
 	}
 	p.X, p.Y, p.Z, p.Mode = -31, 4, -1.5, "terugkeer"
 	p.vx, p.vy, p.vz = 0, 0, 0

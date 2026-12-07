@@ -5,14 +5,19 @@ import {cockpitScore} from './sea-camera.mjs';
 import {advanceTraining,TRAINING_ROUTES} from './sea-training.mjs';
 
 test('De poort laat dezelfde drone naar de maan en terug vliegen',()=>{
-  const p={...EARTH_GATE};
+  const p={...EARTH_GATE,training:{Kind:'bos',Passed:2}};
   assert.ok(nearMoonGate(p));
   crossMoonGate(p);
   assert.equal(p.realm,'maan');
+  assert.equal(p.training.Kind,'grot');
   assert.ok(nearMoonGate(p));
+  p.training.Passed=1;
   crossMoonGate(p);
   assert.equal(p.realm,'');
   assert.equal(p.z,EARTH_GATE.z);
+  assert.deepEqual(p.training,{Kind:'bos',Passed:2});
+  crossMoonGate(p);
+  assert.deepEqual(p.training,{Kind:'grot',Passed:1,Complete:false});
 });
 
 test('De piloot kan onder het dak door de lavatunnel en de zijgrot vliegen',()=>{

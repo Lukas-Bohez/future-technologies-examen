@@ -74,6 +74,8 @@ func (p *seaPilot) nabij(t float64, seed ...uint32) float64 {
 	d := probeNearest(p.Realm, p.X, p.Y, p.Z, seed...)
 	if p.Realm != moonRealm {
 		d = math.Min(d, math.Min(seaCoast.nearest(p.X, p.Y, p.Z, seed...), hazardNearest(p.X, p.Y, p.Z, t, seed...)))
+	} else {
+		d = math.Min(d, arenaNearest(p.X, p.Y, p.Z, t))
 	}
 	return d
 }

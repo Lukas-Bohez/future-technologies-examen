@@ -34,6 +34,22 @@ var trainingRoutes = map[string]seaTrainingRoute{
 	},
 }
 
+func (p *seaPilot) trainingForRealm() {
+	switch p.Training.Kind {
+	case "bos":
+		p.forestTraining = p.Training
+	case "grot":
+		p.caveTraining = p.Training
+	}
+	if p.Realm == moonRealm {
+		p.Training = p.caveTraining
+		p.Training.Kind = "grot"
+	} else {
+		p.Training = p.forestTraining
+		p.Training.Kind = "bos"
+	}
+}
+
 func (t *seaTraining) advance(previous, current seaPose) {
 	route, exists := trainingRoutes[t.Kind]
 	if !exists || t.Complete || t.Passed >= len(route.gates) || previous.Realm != route.realm || current.Realm != route.realm {

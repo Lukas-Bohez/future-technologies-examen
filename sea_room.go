@@ -105,6 +105,9 @@ type seaPilot struct {
 	courseNext          float64
 	turnRemaining       float64
 	modeBeforeStop      string
+	arenaAlertUntil     float64
+	forestTraining      seaTraining
+	caveTraining        seaTraining
 	heartbeat, lastSeen time.Time
 	// Nabij van de laatste tik (sea_nabij.go), gedeeld door alle schermen.
 	nabijAfstand, nabijT float64
