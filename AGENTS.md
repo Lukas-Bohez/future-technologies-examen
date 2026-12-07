@@ -4,13 +4,12 @@ Afspraken voor Lukas, Elias, Claude en ChatGPT bij het examenproject Getij.
 
 ## Project
 
-Getij is één voxelwereld: zee, strand, bos en vuurtoren, met mensen om te redden door ze te fotograferen. Lukas werkt aan de Babylon-interface. Elias werkt aan hardware en DJI-compatibiliteit. Zet gedeelde updates op `dev`.
+Getij simuleert een dronezwerm boven een voxelzee. Lukas werkt aan de Babylon-interface. Elias werkt aan hardware en DJI-compatibiliteit. Zet gedeelde updates op `dev`.
 
 - `ocean.html` en `src/sea.mjs` vormen de Babylon-demo. `src/sea-physics.mjs` berekent de golven en hoogtebeveiliging voor de solo-oefening.
-- `src/coast.mjs` is de kust van dezelfde wereld (noordkant, z ≥ 38): strand, duinen, bos, vuurtoren, de mensen en de fotoredding. Eén thin-instance-mesh voor alle vaste voxels. `sea-physics.mjs` gebruikt `landUnderDrone` en `personFloor` als extra vloer.
-- `main.go` serveert de pagina's. `sea_room.go` bewaart de gedeelde zeevlucht voor piloot en meekijkers.
-- `tools/record-demo.mjs` neemt `docs/getij-demo.webm` opnieuw op met headless Chrome (geen ffmpeg nodig).
-- `index.html` en het oude `bos.html` sturen door naar `ocean.html`. De aparte 2D-kaart is weg: het bos ligt nu aan de kust. De Go-routes `/api/room` en `/api/events` van die kaart bestaan nog; ze kunnen weg wanneer de gedeelde zee de kust kent.
+- `main.go` serveert de pagina's. `sea_room.go` beheert de gedeelde reddingsmissie en de toestellen van de spelers.
+- `index.html` en de oude link `bos.html` openen dezelfde 3D-reddingsmissie.
+- `src/coast.mjs` bepaalt het kustprofiel en de reddingslocaties. `npm run coast:data` schrijft het profiel uit voor Go. `src/civilians.mjs` stuurt de civiele drones en bezoekers in de browser.
 - `internal/telemetry/`, `drone_status.go` en `cmd/dronebench/` lezen meetgegevens voor de hardwareproef. [API en compatibiliteit](docs/hardware.md)
 - **Echte toestellen besturen:**
   - `internal/safety/` is de Go-versie van `src/flight-safety.mjs`, met dezelfde testgevallen.
@@ -20,6 +19,7 @@ Getij is één voxelwereld: zee, strand, bos en vuurtoren, met mensen om te redd
   - `internal/bridge/` en `dji_bridge.go` zijn de brug naar de app.
   - `internal/djiapp/` en `cmd/djiapp/` zijn een geteste referentie-app met een gesimuleerde Mini. [Protocol](docs/dji-bridge.md)
 - `src/sim/` is een TypeScript-zwermkern met 1.000 drones: fysica, weer, golven en failsafes, zonder browser-API's. De website gebruikt die kern nog niet; `npm test` test hem wel.
+- `tools/record-demo.mjs` neemt `docs/getij-demo.webm` opnieuw op met headless Chrome (geen ffmpeg nodig).
 
 ## Commando's
 
