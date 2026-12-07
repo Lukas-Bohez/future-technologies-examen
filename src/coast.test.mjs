@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { wave } from './sea-physics.mjs';
+import { coastFixture } from './coast-fixture.mjs';
 import {
   CAMERA, coastHeight, coastVoxels, footprint, landUnderDrone, LIGHTHOUSE, obstacleTop,
   CLEARING, PEOPLE, personFloor, personTop, SHORE_Z, snapPhoto, TREES,
 } from './coast.mjs';
+
+test('De gedeelde meetpunten voor Go kloppen nog (anders: node src/coast-fixture.mjs > testdata/coast-fixture.json)', () => {
+  const saved = JSON.parse(readFileSync(new URL('../testdata/coast-fixture.json', import.meta.url), 'utf8'));
+  assert.deepEqual(coastFixture(), saved);
+});
 
 test('De kust ligt naast de zee, niet erin', () => {
   assert.equal(coastHeight(0, 0), -Infinity);

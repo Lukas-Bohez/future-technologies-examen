@@ -118,7 +118,7 @@ function launch(B){
     revision=f.Revision;
     if(agents!==f.N-1){el('size').value=String(f.N);reset();}
     el('size').value=String(f.N);
-    state=f.Mode;t=f.T;fault=f.Fault||'';p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw};
+    state=f.Mode;t=f.T;fault=f.Fault||'';p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,warning:f.Warning,near:f.Near,pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw};
     el('size').disabled=el('fly').disabled=state!=='dek';
     const role=operator?'Piloot':'Meekijker';
     el('log').textContent=state==='verbinding weg'?'Pilootverbinding weg. Oefening vergrendeld.':
