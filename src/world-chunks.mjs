@@ -1,5 +1,5 @@
-import {isStarterTile} from './coast.mjs';
-import {isStarterFeature,proceduralBiome,proceduralCellHeight,proceduralFeature,proceduralSolids,proceduralVariation} from './procedural-world.mjs';
+import {coastHeight,isStarterTile,starterSeam,starterSurface} from './coast.mjs';
+import {isStarterFeature,proceduralBiome,proceduralFeature,proceduralHash,proceduralSolids,proceduralTreesIn,proceduralVariation} from './procedural-world.mjs';
 
 const CHUNK_SIZE=64,NEAR_CELL_SIZE=2,FAR_CELL_SIZE=8;
 const colors={
@@ -9,6 +9,16 @@ const colors={
   bos:[.27,.48,.25],
   grasland:[.48,.61,.32],
 };
+// Kleur van de rand van het startgebied, zodat de naad ook van kleur vloeiend is.
+const edgeColors={zee:colors.strand,zand:[.93,.84,.6],duin:[.83,.8,.52],gras:[.42,.66,.33],rots:[.52,.55,.58]};
+
+function groundColor(x,z,seed){
+  const far=colors[proceduralBiome(x,z,seed)]||colors.grasland;
+  const {ex,ez,weight}=starterSeam(x,z);
+  if(weight>=1)return far;
+  const near=edgeColors[starterSurface(ex,ez)];
+  return far.map((channel,i)=>near[i]+(channel-near[i])*weight);
+}
 
 function setMatrix(buffer,index,x,y,z,sx,sy,sz){
   const offset=index*16;
@@ -58,28 +68,34 @@ export function buildWorldChunks(B,scene,waveAt){
       for(let x=cx*CHUNK_SIZE;x<(cx+1)*CHUNK_SIZE;x+=cellSize){
         const px=x+cellSize/2-1,pz=z+cellSize/2-1;
         if(isStarterTile(px,pz))continue;
-        const height=proceduralCellHeight(px,pz,seed);
+        const height=coastHeight(px,pz);
         if(Number.isFinite(height)){
-          const biome=proceduralBiome(px,pz,seed);
           const shade=proceduralVariation(px,pz,seed);
           terrain.push({x:px,y:(height-3)/2,z:pz,sx:cellSize,sy:height+3,sz:cellSize,
-            color:(colors[biome]||colors.grasland).map(channel=>Math.min(1,channel*shade))});
+            color:groundColor(px,pz,seed).map(channel=>Math.min(1,channel*shade))});
         }else{
           water.push({x:px,y:-.4,z:pz,sx:cellSize,sy:.8,sz:cellSize,color:[.035,.33,.46]});
         }
       }
     }
     const features={trunk:[],leaves:[],cactus:[],rock:[]};
-    for(let z=Math.floor(cz*CHUNK_SIZE/32)-1;z<=Math.floor((cz+1)*CHUNK_SIZE/32);z++){
-      for(let x=Math.floor(cx*CHUNK_SIZE/32)-1;x<=Math.floor((cx+1)*CHUNK_SIZE/32);x++){
+    const minX=cx*CHUNK_SIZE,maxX=minX+CHUNK_SIZE,minZ=cz*CHUNK_SIZE,maxZ=minZ+CHUNK_SIZE;
+    const placed=proceduralTreesIn(minX,maxX,minZ,maxZ,seed);
+    for(let z=Math.floor(minZ/32)-1;z<=Math.floor(maxZ/32);z++){
+      for(let x=Math.floor(minX/32)-1;x<=Math.floor(maxX/32);x++){
         const feature=proceduralFeature(x,z,seed);
-        if(!feature||isStarterFeature(feature)||feature.x<cx*CHUNK_SIZE||feature.x>=(cx+1)*CHUNK_SIZE||
-          feature.z<cz*CHUNK_SIZE||feature.z>=(cz+1)*CHUNK_SIZE)continue;
-        const ground=proceduralCellHeight(feature.x,feature.z,seed);
-        if(!Number.isFinite(ground))continue;
-        for(const {kind,x,z,bottom,top,hx,hz} of proceduralSolids(feature,ground)){
-          features[kind].push({x,y:(bottom+top)/2,z,sx:hx*2,sy:top-bottom,sz:hz*2,color:[1,1,1]});
-        }
+        if(feature&&feature.x>=minX&&feature.x<maxX&&feature.z>=minZ&&feature.z<maxZ)placed.push(feature);
+      }
+    }
+    for(const feature of placed){
+      if(isStarterFeature(feature))continue;
+      const ground=coastHeight(feature.x,feature.z);
+      if(!Number.isFinite(ground))continue;
+      // Elke boom een eigen tint: van lichtgroen loof tot donkere naalden.
+      const tint=.82+proceduralHash(Math.round(feature.x*8),Math.round(feature.z*8),seed)/0x100000000*.34;
+      for(const {kind,x,z,bottom,top,hx,hz} of proceduralSolids(feature,ground)){
+        const color=kind==='leaves'?[tint*.96,tint,tint*.9]:[1,1,1];
+        features[kind].push({x,y:(bottom+top)/2,z,sx:hx*2,sy:top-bottom,sz:hz*2,color});
       }
     }
     const land=instanceMesh('Terreinchunk',landMaterial,terrain);

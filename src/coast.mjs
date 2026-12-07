@@ -7,7 +7,7 @@
 //
 // sea.mjs tekent de kust. sea-camera.mjs controleert wat de cockpit ziet.
 // sea-physics.mjs bewaakt de ruimte rond het toestel.
-import {DEFAULT_WORLD_SEED,isStarterFeature,proceduralCellHeight,proceduralFeaturesNear,proceduralSolids} from './procedural-world.mjs';
+import {DEFAULT_WORLD_SEED,TREE_REACH,isStarterFeature,proceduralCellHeight,proceduralFeature,proceduralSolids,proceduralTreesIn} from './procedural-world.mjs';
 import {PERSON_HEIGHT,SWIMMER_HEIGHT,voxelPerson} from './people-mesh.mjs';
 
 export const SHORE_Z = 38;
@@ -81,8 +81,51 @@ export function isStarterTile(x,z){
   return x>=COAST_BOUNDS.minX-1&&x<COAST_BOUNDS.maxX+1&&z>=COAST_BOUNDS.minZ-1&&z<COAST_BOUNDS.maxZ+1;
 }
 
+// De naad rond het startgebied: over SEAM meter vloeit het handgemaakte land
+// over in de procedurele wereld. Zee telt daarbij als SEAM_SEA, zodat land dat
+// uit de startzee oprijst een glooiende oever krijgt. Zelfde rekenwerk als
+// seaCoastLayout.ground in sea_coast.go.
+const SEAM = 16, SEAM_SEA = -1.5;
+
+/** Hoe ver (0..1) cel (x, z) al in de procedurele wereld ligt, en wat er op de rand van het startgebied ligt. */
+export function starterSeam(x, z) {
+  const u = Math.round(x / LAND_TILE) * LAND_TILE, v = Math.round(z / LAND_TILE) * LAND_TILE;
+  const ex = Math.max(COAST_BOUNDS.minX, Math.min(COAST_BOUNDS.maxX, u));
+  const ez = Math.max(COAST_BOUNDS.minZ, Math.min(COAST_BOUNDS.maxZ, v));
+  const d = Math.sqrt((u - ex) * (u - ex) + (v - ez) * (v - ez));
+  const t = Math.max(0, Math.min(1, (d - LAND_TILE) / SEAM));
+  return {u, v, ex, ez, weight: t * t * (3 - 2 * t)};
+}
+
 export function coastHeight(x, z) {
-  if(!isStarterTile(x,z))return proceduralCellHeight(x,z,worldSeed);
+  if(!isStarterTile(x,z)){
+    const {u, v, ex, ez, weight} = starterSeam(x, z);
+    const far = proceduralCellHeight(u, v, worldSeed);
+    if (weight >= 1) return far;
+    const near = starterEdge(u, v, ex, ez);
+    if (!Number.isFinite(far) && !Number.isFinite(near)) return -Infinity;
+    const a = Number.isFinite(near) ? near : SEAM_SEA, b = Number.isFinite(far) ? far : SEAM_SEA;
+    const h = a + (b - a) * weight;
+    return h < .35 ? -Infinity : Math.round(h * 10) / 10;
+  }
+  return starterHeight(x, z);
+}
+
+// Gemiddelde rand over 6 m, zodat een rotswand of de vloedlijn op de rand niet
+// als trede de procedurele wereld in loopt. Alles zee: -Infinity.
+function starterEdge(u, v, ex, ez) {
+  const alongZ = u !== ex && v === ez, alongX = v !== ez && u === ex;
+  let sum = 0, land = 0;
+  for (let i = -1; i <= 1; i++) {
+    const x = alongX ? Math.max(COAST_BOUNDS.minX, Math.min(COAST_BOUNDS.maxX, ex + i * LAND_TILE)) : ex;
+    const z = alongZ ? Math.max(COAST_BOUNDS.minZ, Math.min(COAST_BOUNDS.maxZ, ez + i * LAND_TILE)) : ez;
+    const h = starterHeight(x, z);
+    if (Number.isFinite(h)) { sum += h; land++; } else sum += SEAM_SEA;
+  }
+  return land ? sum / 3 : -Infinity;
+}
+
+function starterHeight(x, z) {
   if(z<SHORE_Z-LAND_TILE/2)return -Infinity;
   const u = Math.round(x / LAND_TILE) * LAND_TILE, v = Math.round(z / LAND_TILE) * LAND_TILE;
   const d = v - SHORE_Z;
@@ -94,6 +137,11 @@ export function coastHeight(x, z) {
   return Math.round(h * 10) / 10;
 }
 
+/** Soort ondergrond op de rand van het startgebied, of 'zee'. */
+export function starterSurface(x, z) {
+  return Number.isFinite(starterHeight(x, z)) ? surfaceKind(x, z) : 'zee';
+}
+
 function surfaceKind(x, z) {
   const d = Math.round(z / LAND_TILE) * LAND_TILE - SHORE_Z;
   if (inBox(ROCKS, x, z)) return 'rots';
@@ -102,13 +150,21 @@ function surfaceKind(x, z) {
   return 'gras';
 }
 
+// Alles wat in vak (x, z) van 32 m een drone kan raken: de cactussen en rotsen
+// uit de 3x3 vakken eromheen en de bomen tot TREE_REACH buiten het vak.
 function generatedFeaturesNear(x,z){
-  const key=Math.floor(x/32)+','+Math.floor(z/32);
+  const kx=Math.floor(x/32),kz=Math.floor(z/32),key=kx+','+kz;
   let solids=generatedSolids.get(key);
   if(!solids){
-    solids=proceduralFeaturesNear(x,z,worldSeed).flatMap(feature=>{
+    const features=[];
+    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+      const feature=proceduralFeature(kx+dx,kz+dz,worldSeed);
+      if(feature)features.push(feature);
+    }
+    features.push(...proceduralTreesIn(kx*32-TREE_REACH,kx*32+32+TREE_REACH,kz*32-TREE_REACH,kz*32+32+TREE_REACH,worldSeed));
+    solids=features.flatMap(feature=>{
       if(isStarterFeature(feature))return [];
-      const ground=proceduralCellHeight(feature.x,feature.z,worldSeed);
+      const ground=coastHeight(feature.x,feature.z);
       return Number.isFinite(ground)?proceduralSolids(feature,ground):[];
     });
     if(generatedSolids.size>=512)generatedSolids.clear();
