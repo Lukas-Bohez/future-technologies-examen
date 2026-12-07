@@ -8,7 +8,7 @@ import {ACTIVE_OBJECTIVES,spawnRescueObjective,spawnRingObjective} from './world
 import {buildWorldChunks} from './world-chunks.mjs';
 import {autonomousDrones,beachVisitors,buildVisitors,stepAutonomousDrone,stepBeachVisitor} from './civilians.mjs';
 import {createSwarm,stepSwarm,swarmReport} from './swarm.mjs';
-import {balloonsAt,birdsAt} from './hazards.mjs';
+import {balloonsNear,birdsNear} from './hazards.mjs';
 import {weatherActive,weatherStrength} from './sea-weather.mjs';
 import {advanceScoutSearch,scoutPose,startScoutSearch} from './sea-search.mjs';
 import {flightVoice} from './sea-voice.mjs';
@@ -832,8 +832,8 @@ function launch(B) {
     const badWeather=weatherActive(weather,t);
     // Ballonnen en meeuwen tellen voor de AI-drones mee als verkeer dat ze ontwijken.
     airHazards.length=0;
-    for(const b of balloonsAt(t))airHazards.push({x:b.x,y:b.y,z:b.z,vx:0,vz:0,kind:'ballon'});
-    for(const b of birdsAt(t))airHazards.push({x:b.x,y:b.y,z:b.z,vx:0,vz:0,kind:'meeuwen'});
+    for(const b of balloonsNear(t,shown.x,shown.z))airHazards.push({x:b.x,y:b.y,z:b.z,vx:0,vz:0,kind:'ballon'});
+    for(const b of birdsNear(t,shown.x,shown.z))airHazards.push({x:b.x,y:b.y,z:b.z,vx:0,vz:0,kind:'meeuwen'});
     const traffic=smart?[...humanPilots,...routes,...airHazards]:humanPilots;
     if(!smart)stepSwarm(routes,t,dt,humanPilots,airHazards,(x,z)=>waveAt(x,z,t),badWeather);
     for(let i=0;i<agents;i++){
@@ -852,7 +852,7 @@ function launch(B) {
     if(state!=='onbekend')nearbyDrones.push(shown);
     for(const peer of peers.values())nearbyDrones.push(peer.mesh.position);
     for(let i=0;i<agents;i++){const n=16*i;nearbyDrones.push({x:matrices[n+12],y:matrices[n+13],z:matrices[n+14]});}
-    hazardReport=hazards.update(t,nearbyDrones,dt);
+    hazardReport=hazards.update(t,nearbyDrones,dt,shown);
     // Strandgasten stappen opzij voor een lage drone en kijken op naar een drone in de buurt.
     for(const walker of walkers)stepBeachVisitor(walker,t,dt,walkers,emergencies,weather.Kind==='regen',nearbyDrones);
     visitors.update(t);

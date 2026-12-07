@@ -186,7 +186,7 @@ func (p *seaPilot) snapshot(t float64, seed ...uint32) seaPlayer {
 	if p.Mode == "vlucht" {
 		pose.Nabij = nabijBereik
 		if p.Realm != moonRealm {
-			pose.Nabij = math.Min(seaCoast.nearest(p.X, p.Y, p.Z, seed...), hazardNearest(p.X, p.Y, p.Z, t))
+			pose.Nabij = math.Min(seaCoast.nearest(p.X, p.Y, p.Z, seed...), hazardNearest(p.X, p.Y, p.Z, t, seed...))
 		}
 	}
 	return pose
@@ -317,7 +317,7 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 	previous := p.seaPose
 	p.assistForest(weight, seed...)
 	// Ballonnen en meeuwen: de stuurhulp wijkt zelf uit, daarna gelden de hoogtegrenzen nog.
-	if p.Ontwijkt = p.avoidHazards(t, weight); p.Ontwijkt != "" {
+	if p.Ontwijkt = p.avoidHazards(t, weight, seed...); p.Ontwijkt != "" {
 		p.Assisted = true
 	}
 	p.X, p.Z, p.RadioLimit = p.limitFlight(p.X+p.vx*dt, p.Z+p.vz*dt)
