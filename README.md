@@ -33,6 +33,8 @@ Vlieg vanaf het dek rechtdoor naar de blauwe ring aan de kust en druk op **G** z
 
 Het **Bosparcours** start met je vlucht. De maanpoort schakelt automatisch naar **Maanredding**. Bij terugkeer ga je verder met je bosparcours. Vlieg in volgorde door de paarse ringen. Daarna wordt de wandelaar of astronaut zichtbaar. Richt het cockpitbeeld op de persoon, vlieg tot binnen 18 spelmeter en druk op **F** om de missie af te ronden. Elke speler heeft zijn eigen voortgang.
 
+Open **Instellingen → Hardwaretafel** op de lokale Go-server voor batterij, hoogte, verbinden, de grondtest en de fysieke noodstop. De pagina gebruikt de bestaande Go-koppeling voor Tello, Crazyflie of de app-brug. De ESP32-module kies je in **Module volgt**. [Hardwareproef en compatibiliteit](docs/hardware.md)
+
 Vlieg op de maan naar links om de **Maanarena** te bereiken. De Titanrobot en Maanreus wisselen zwaardaanvallen, trappen en staartzwaaien af. Een oranje ring toont waar de volgende aanval aankomt. De vlieghulp voorspelt waar de drone de komende 1,6 seconde kan botsen en laat hem uitwijken of klimmen. Bij een automatische maanlanding vliegt de drone eerst uit de arena. Deze proef toont de voorspelling in de virtuele omgeving.
 
 Vlieg van beide kanten door het midden van een gele hoepel. Na elke geldige passage verschijnt een nieuwe hoepel op een andere plek. In multiplayer delen de spelers de teller. De vlieghulp remt voor stammen, wanden en plafonds. In de grot kun je onder het dak door.

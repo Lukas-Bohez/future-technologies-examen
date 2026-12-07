@@ -23,6 +23,9 @@
 | Reddingsroute vrijmaken | JavaScript-simulatie met een naderende reddingsdrone | De civiele drone keek vooruit langs de aanvliegroute en week zijwaarts uit vóór de reddingsdrone bij hem was. |
 | Crazyflie-brug | `tools/crazyflie/test_bridge.py`: de echte Go-server met `-dji-token` en `-tello-arm`, de brug met een gesimuleerde Crazyflie | Telemetrie, verbinden, noodstoptest en opstijgen kwamen in volgorde aan. Volle stick omhoog werd `rc 0 0 30 0` en de Crazyflie bleef onder 1,7 m (met een plafond van 2 m faalt de test). De noodstop zette de motoren uit. Toen de server tijdens de vlucht stopte, landde de brug zelf. Spatie in de brug gaf een lokale noodstop die daarna opstijgen weigerde. |
 | Spatie op de Hardwaretafel | Go-server met `-bench-mock`, headless Chrome, focus op **Verbind** | Spatie gaf **Noodstop vergrendeld** en drukte de knop met focus niet in. |
+| Maanpoort en missiekeuze | Go- en JavaScript-tests, plus aanvragen aan een lokale Go-server | Bij aankomst op de maan werd automatisch **Maanredding** gekozen. De kustpoort herstelde het eigen bosparcours. |
+| Uitwijking in de maanarena | Go-tests en JavaScript-test met 24 vertrekmomenten | De uitwijking kwam vóór de voorspelde botsing. De geteste banen raakten de aanvalsvolumes niet. Bij een automatische landing vloog de drone eerst uit de arena. |
+| Koppeling vanuit Getij | Lokale Go-server met Hardwaretafel, aparte proef met `-bench-mock` | De link onder **Instellingen** opent de Hardwaretafel. De nepdrone bevestigde verbinden, grondtest en noodstop. |
 
 **Gevonden en opgelost tijdens het testen:**
 

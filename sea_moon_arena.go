@@ -13,7 +13,7 @@ func arenaEase(t float64) float64 {
 	return t * t * (3 - 2*t)
 }
 
-func arenaObstacles(t float64) [5]arenaObstacle {
+func arenaObstacles(t float64) [6]arenaObstacle {
 	round := int(math.Floor(t / 6))
 	phase := t - float64(round)*6
 	robotAttacks := round%2 == 0
@@ -29,8 +29,10 @@ func arenaObstacles(t float64) [5]arenaObstacle {
 		robotX, beastX = arenaX-6+drive*3.1, arenaX+6+dodge*.8
 		robotZ, beastZ = arenaZ+lane*drive, arenaZ-lane*dodge*3.6
 	}
-	obstacles := [5]arenaObstacle{{robotX, robotZ, 2.9}, {beastX, beastZ, 3.1},
-		{arenaX - 12, arenaZ - 12, 2.6}, {arenaX - 12, arenaZ + 12, 2.6}}
+	spacing := 5.8 / math.Hypot(beastX-robotX, beastZ-robotZ)
+	sunX, sunZ := beastX+(beastX-robotX)*spacing, beastZ+(beastZ-robotZ)*spacing
+	obstacles := [6]arenaObstacle{{robotX, robotZ, 2.9}, {beastX, beastZ, 3.1},
+		{arenaX - 12, arenaZ - 12, 2.6}, {arenaX - 12, arenaZ + 12, 2.6}, {sunX, sunZ, 3.25}}
 	if phase < 1.6 || phase >= 2.8 {
 		return obstacles
 	}
@@ -43,7 +45,7 @@ func arenaObstacles(t float64) [5]arenaObstacle {
 	}
 	swing := arenaEase((phase - 1.6) / 1.05)
 	strikeX, strikeZ := sourceX+direction*(2.1+swing*5.7), sourceZ+lane*math.Sin(math.Pi*swing)*arc
-	obstacles[4] = arenaObstacle{strikeX, strikeZ, 2.65}
+	obstacles[5] = arenaObstacle{strikeX, strikeZ, 2.65}
 	return obstacles
 }
 

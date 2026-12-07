@@ -22,7 +22,6 @@ export function buildArena(B,scene,box,material){
   const lime=material('Griddy-bot groen','#5d9c63','#254c32');
   const sunGlow=material('Zonneschijf','#ffe899','#ffc94d');
   const sunSuit=material('Zonnedanser','#e17424','#8d2b12');
-  const sunX=-20,sunZ=83,sunFloor=29;
 
   function node(name,parent,x=0,y=0,z=0){
     const result=new B.TransformNode(name,scene);
@@ -120,17 +119,13 @@ export function buildArena(B,scene,box,material){
   galactica.actor.rotation.y=.72;
   griddy.actor.position.set(MOON_DANCERS[1].x,.08,MOON_DANCERS[1].z);
   griddy.actor.rotation.y=1.95;
-  sun.actor.position.set(sunX,sunFloor,sunZ);
-  sun.actor.scaling.setAll(1.95);
-  sun.actor.rotation.y=Math.PI;
-  const sunFoot=B.MeshBuilder.CreateCylinder('Dansplateau van de zonnegod',{diameter:8,height:.38,tessellation:12},scene);
-  sunFoot.parent=root;sunFoot.position.set(sunX,sunFloor-.19,sunZ);sunFoot.material=sunSuit;
-  const sunDisc=B.MeshBuilder.CreateCylinder('Zonneschijf op de rug',{diameter:6.7,height:.34,tessellation:16},scene);
+  sun.actor.scaling.setAll(1.3);
+  const sunDisc=B.MeshBuilder.CreateCylinder('Zonneschijf op de rug',{diameter:4.2,height:.34,tessellation:16},scene);
   sunDisc.parent=sun.upper;sunDisc.position.set(0,1.42,-1.18);sunDisc.material=sunGlow;sunDisc.rotation.x=Math.PI/2;
   part(sun.upper,'Rugharnas zon',sunSuit,1,.75,.22,0,1.45,-.75);
   for(let i=0;i<11;i++){
     const angle=i*Math.PI*2/11;
-    const ray=part(sun.upper,'Zonnestraal',sunGlow,.27,.87,.22,Math.sin(angle)*3.58,1.42+Math.cos(angle)*3.58,-1.18);
+    const ray=part(sun.upper,'Zonnestraal',sunGlow,.2,.61,.22,Math.sin(angle)*2.25,1.42+Math.cos(angle)*2.25,-1.18);
     ray.rotation.z=-angle;
   }
 
@@ -167,7 +162,7 @@ export function buildArena(B,scene,box,material){
     const second=Math.cos(beat)*amplitude;
     rig.upper.rotation.z=swing*.22;
     rig.upper.rotation.y=second*.36;
-    rig.actor.position.y=(style==='sun'?sunFloor:0)+.03+Math.abs(second)*.09;
+    rig.actor.position.y=.03+Math.abs(second)*.09;
     if(style==='sun'){
       pulsePart(rig.arms[0].joint,swing*.8,0,-1.2);
       pulsePart(rig.arms[1].joint,-swing*.8,0,1.2);
@@ -177,13 +172,13 @@ export function buildArena(B,scene,box,material){
     }
     pulsePart(rig.arms[0].elbow,style==='griddy'?-1.27:-.6+second*.35);
     pulsePart(rig.arms[1].elbow,style==='griddy'?-1.27:-.6-second*.35);
-    const ground=style==='sun'?.24:.24-rig.actor.position.y;
+    const ground=.24-rig.actor.position.y/rig.actor.scaling.y;
     walkLegs(rig.legs,beat,amplitude,ground);
   }
   function update(time,visible,reduced){
     root.setEnabled(visible);
     if(!visible)return;
-    const {robot,beast:monster,swing,threat,robotAttacks,kind,drive,dodge,lane,phase}=arenaAt(time);
+    const {robot,beast:monster,sun:sunPose,swing,threat,robotAttacks,kind,drive,dodge,lane,phase}=arenaAt(time);
     const prediction=arenaAt(time+.6);
     warningZone.setEnabled(prediction.threat);
     warningZone.position.set(prediction.strike.x,.18,prediction.strike.z);
@@ -192,6 +187,9 @@ export function buildArena(B,scene,box,material){
     fighter.actor.rotation.y=Math.atan2(monster.x-robot.x,monster.z-robot.z);
     beast.position.set(monster.x,.04,monster.z);
     beast.rotation.y=Math.atan2(robot.x-monster.x,robot.z-monster.z);
+    sun.actor.position.x=sunPose.x;
+    sun.actor.position.z=sunPose.z;
+    sun.actor.rotation.y=beast.rotation.y+.65;
     const prep=Math.min(1,phase/.8)*(1-swing)*drive;
     const strike=threat?Math.sin(swing*Math.PI):0;
     const kick=robotAttacks&&kind==='trap'?strike:0;

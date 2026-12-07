@@ -17,16 +17,19 @@ export function arenaAt(time){
     z:MOON_ARENA.z+(robotAttacks?lane*drive:-lane*dodge*3.6)};
   const beast={x:MOON_ARENA.x+6-(robotAttacks?dodge*.8:drive*3.1),
     z:MOON_ARENA.z+(robotAttacks?-lane*dodge*3.6:lane*drive)};
+  const spacing=5.8/Math.hypot(beast.x-robot.x,beast.z-robot.z);
+  const sun={x:beast.x+(beast.x-robot.x)*spacing,z:beast.z+(beast.z-robot.z)*spacing};
   const source=robotAttacks?robot:beast;
   const strike={x:source.x+(robotAttacks?1:-1)*(2.1+swing*5.7),
     z:source.z+lane*Math.sin(Math.PI*swing)*(kind==='trap'?.7:1.75)};
-  return {robot,beast,strike,robotAttacks,kind,swing,threat,drive,dodge,lane,phase};
+  return {robot,beast,sun,strike,robotAttacks,kind,swing,threat,drive,dodge,lane,phase};
 }
 
 export function arenaCollision(x,y,z,time){
   if(y>=8.4||Math.abs(x-MOON_ARENA.x)>17||Math.abs(z-MOON_ARENA.z)>15)return false;
-  const {robot,beast,strike,threat}=arenaAt(time);
+  const {robot,beast,sun,strike,threat}=arenaAt(time);
   return Math.hypot(x-robot.x,z-robot.z)<2.9||Math.hypot(x-beast.x,z-beast.z)<3.1||
+    Math.hypot(x-sun.x,z-sun.z)<3.25||
     (threat&&Math.hypot(x-strike.x,z-strike.z)<2.65)||
     MOON_DANCERS.some(dancer=>Math.hypot(x-dancer.x,z-dancer.z)<2.6);
 }
