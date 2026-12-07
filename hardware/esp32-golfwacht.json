@@ -1,0 +1,6 @@
+{
+	"inherits": ["esp32-coreboard-v2"],
+	"flash-method": "command",
+	"flash-command": "esptool --chip esp32 --port {port} --baud 460800 write-flash 0x1000 {bin}",
+	"serial-port": ["10c4:ea60"]
+}
