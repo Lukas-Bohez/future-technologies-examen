@@ -414,6 +414,22 @@ func TestZenderVerplaatsenHoudtEigenDekBinnenBereik(t *testing.T) {
 	}
 }
 
+func TestNoodstopZetAlleenDeZendersVanDeAanvragerTerug(t *testing.T) {
+	now := time.Now()
+	s := newSea(now)
+	s.takeoff("piloot01", now)
+	s.takeoff("piloot02", now)
+	a, b := s.pilots["piloot01"], s.pilots["piloot02"]
+	moved := seaRadios{water: seaRadioPoint{-8, 10}, land: seaRadioPoint{-8, 47}}
+	*a.radios, *b.radios = moved, moved
+	if !s.apply(seaCommand{Action: "stop", Client: "piloot01"}, now) || a.Mode != "stil" || b.Mode != "stil" {
+		t.Fatal("noodstop moet beide piloten stilleggen")
+	}
+	if *a.radios != defaultSeaRadios(a.Slot) || *b.radios != moved {
+		t.Fatal("noodstop moet alleen de zenders van de aanvrager herstellen")
+	}
+}
+
 func TestGedeeldeZeeRemtVoorEenAnderePiloot(t *testing.T) {
 	now := time.Now()
 	room := newSea(now)

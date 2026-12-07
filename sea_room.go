@@ -26,6 +26,7 @@ const (
 
 type seaPose struct {
 	Mode             string
+	Realm            string
 	X, Y, Z, Gap     float64
 	Pitch, Roll, Yaw float64
 	Warning          bool
@@ -183,7 +184,10 @@ func (p *seaPilot) snapshot(t float64, seed ...uint32) seaPlayer {
 	pose := p.seaPlayer
 	pose.VX, pose.VY, pose.VZ = p.vx, p.vy, p.vz
 	if p.Mode == "vlucht" {
-		pose.Nabij = math.Min(seaCoast.nearest(p.X, p.Y, p.Z, seed...), hazardNearest(p.X, p.Y, p.Z, t))
+		pose.Nabij = nabijBereik
+		if p.Realm != moonRealm {
+			pose.Nabij = math.Min(seaCoast.nearest(p.X, p.Y, p.Z, seed...), hazardNearest(p.X, p.Y, p.Z, t))
+		}
 	}
 	return pose
 }
@@ -260,6 +264,12 @@ func (p *seaPilot) assistForest(weight float64, seed ...uint32) {
 }
 
 func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather, seed ...uint32) {
+	if p.Realm == moonRealm {
+		if p.active() {
+			p.advanceMoon(dt)
+		}
+		return
+	}
 	if p.courseNext > 0 && t >= p.courseNext {
 		p.Course++
 		p.Ring, p.courseNext = 0, 0
@@ -438,7 +448,7 @@ func (s *seaRoom) advance(now time.Time) {
 				continue
 			}
 			for _, peer := range s.pilots {
-				if peer == pilot || peer.Mode == "onbekend" || math.Abs(peer.Y-pilot.Y) >= 1.15 {
+				if peer == pilot || peer.Realm != pilot.Realm || peer.Mode == "onbekend" || math.Abs(peer.Y-pilot.Y) >= 1.15 {
 					continue
 				}
 				distance := math.Hypot(peer.X-pilot.X, peer.Z-pilot.Z)
@@ -448,6 +458,10 @@ func (s *seaRoom) advance(now time.Time) {
 					pilot.TrafficLimit = true
 					pilot.vx, pilot.vy, pilot.vz = 0, 0, 0
 					pilot.AlertIn = 0
+					if pilot.Realm == moonRealm {
+						pilot.Y, pilot.Gap = previous.Y, previous.Gap
+						break
+					}
 					floor := seaFloor(pilot.X, previous.Y, pilot.Z, s.t, pilot.Pitch, pilot.Roll, s.people, s.weather, s.seed)
 					pilot.keepClearance(previous.Y, floor)
 					if pilot.Mode == "vlucht" {
@@ -460,7 +474,7 @@ func (s *seaRoom) advance(now time.Time) {
 					break
 				}
 			}
-			if pilot.Mode == "vlucht" && !pilot.TrafficLimit {
+			if pilot.Mode == "vlucht" && pilot.Realm != moonRealm && !pilot.TrafficLimit {
 				for _, objective := range s.rings {
 					if objective.crossed(previous, pilot.seaPose) {
 						s.replaceRing(objective.ID, pilot.X, pilot.Z)
@@ -480,7 +494,7 @@ func (s *seaRoom) makeRoomAbove(pilot *seaPilot, y float64) {
 		return
 	}
 	for _, other := range s.pilots {
-		if other != pilot && other.Mode != "onbekend" && math.Hypot(other.X-pilot.X, other.Z-pilot.Z) < 1.7 &&
+		if other != pilot && other.Realm == pilot.Realm && other.Mode != "onbekend" && math.Hypot(other.X-pilot.X, other.Z-pilot.Z) < 1.7 &&
 			other.Y > pilot.Y && other.Y-y < 1.15 {
 			return
 		}
@@ -558,6 +572,9 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 	}
 	// Een noodstop telt ook vanaf een scherm dat achterloopt.
 	if c.Action == "stop" {
+		if pilot := s.pilots[c.Client]; pilot != nil {
+			*pilot.radios = defaultSeaRadios(pilot.Slot)
+		}
 		if !s.stopped {
 			// De eerste reden is de echte oorzaak: een latere stop overschrijft ze niet.
 			s.stopped, s.reden = true, redenTekst(c.Reden)
@@ -616,9 +633,11 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		if pilot.turnRemaining == 0 {
 			pilot.turnRemaining = math.Pi
 		}
+	case "portal":
+		return s.crossMoonGate(pilot)
 	case "relocate":
 		// Elk van de twee dekkingsgebieden omvat het eigen landingsdek.
-		if math.Hypot(pilot.X-pilot.HomeX, pilot.Z-pilot.HomeZ) > seaCoast.Radio.Range {
+		if pilot.Realm == moonRealm || math.Hypot(pilot.X-pilot.HomeX, pilot.Z-pilot.HomeZ) > seaCoast.Radio.Range {
 			return false
 		}
 		position := seaRadioPoint{pilot.X, pilot.Z}
@@ -628,21 +647,24 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 			pilot.radios.land = position
 		}
 	case "search":
-		if s.search.Site != "" && !s.search.Found {
+		if pilot.Realm == moonRealm || (s.search.Site != "" && !s.search.Found) {
 			return false
 		}
 		s.search = startSeaSearch(s.search)
 	case "bottle":
-		if !s.search.canPhotograph(pilot.seaPose, c.Aspect, s.t, s.weather) {
+		if pilot.Realm == moonRealm || !s.search.canPhotograph(pilot.seaPose, c.Aspect, s.t, s.weather) {
 			return false
 		}
 		s.search.Found, s.search.Scouting = true, false
 	case "fault":
 		switch c.Fault {
 		case "wind", "regen":
+			if pilot.Realm == moonRealm {
+				return false
+			}
 			s.weather = seaWeather{Kind: c.Fault, Since: s.t}
 			for _, drone := range s.pilots {
-				if drone.Mode == "vlucht" {
+				if drone.Mode == "vlucht" && drone.Realm != moonRealm {
 					drone.Mode, drone.Fault = "terugkeer", c.Fault
 					drone.input = seaCommand{}
 				}
@@ -658,7 +680,7 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		pilot.Fault = c.Fault
 		pilot.input = seaCommand{}
 	case "photo":
-		if c.Round != s.round {
+		if pilot.Realm == moonRealm || c.Round != s.round {
 			return false
 		}
 		for _, target := range s.people {
