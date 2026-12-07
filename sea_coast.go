@@ -95,9 +95,72 @@ func worldSeedOrDefault(seed []uint32) uint32 {
 	return defaultWorldSeed
 }
 
+// De naad rond het startgebied: over seamWidth meter vloeit het handgemaakte
+// land over in de procedurele wereld; zee telt als seamSea. Zelfde rekenwerk
+// als coastHeight in coast.mjs.
+const (
+	seamWidth = 16
+	seamSea   = -1.5
+)
+
+func (c seaCoastLayout) isStarter(x, z float64) bool {
+	return x >= c.Bounds.MinX-1 && x < c.Bounds.MaxX+1 && z >= c.Bounds.MinZ-1 && z < c.Bounds.MaxZ+1
+}
+
+// seamEdge is de rand van het startgebied, gemiddeld over 6 m langs die rand,
+// zodat een rotswand of de vloedlijn niet als trede naar buiten loopt.
+func (c seaCoastLayout) seamEdge(u, v, ex, ez float64, seed ...uint32) float64 {
+	alongZ, alongX := u != ex && v == ez, v != ez && u == ex
+	sum, land := 0.0, 0
+	for i := -1; i <= 1; i++ {
+		x, z := ex, ez
+		if alongX {
+			x = math.Max(c.Bounds.MinX, math.Min(c.Bounds.MaxX, ex+float64(i)*c.Tile))
+		}
+		if alongZ {
+			z = math.Max(c.Bounds.MinZ, math.Min(c.Bounds.MaxZ, ez+float64(i)*c.Tile))
+		}
+		if h := c.ground(x, z, seed...); math.IsInf(h, -1) {
+			sum += seamSea
+		} else {
+			sum += h
+			land++
+		}
+	}
+	if land == 0 {
+		return math.Inf(-1)
+	}
+	return sum / 3
+}
+
 func (c seaCoastLayout) ground(x, z float64, seed ...uint32) float64 {
-	if x < c.Bounds.MinX-1 || x >= c.Bounds.MaxX+1 || z < c.Bounds.MinZ-1 || z >= c.Bounds.MaxZ+1 {
-		return proceduralCellHeight(x, z, worldSeedOrDefault(seed))
+	if !c.isStarter(x, z) {
+		u, v := math.Floor(x/c.Tile+.5)*c.Tile, math.Floor(z/c.Tile+.5)*c.Tile
+		ex := math.Max(c.Bounds.MinX, math.Min(c.Bounds.MaxX, u))
+		ez := math.Max(c.Bounds.MinZ, math.Min(c.Bounds.MaxZ, v))
+		d := math.Sqrt((u-ex)*(u-ex) + (v-ez)*(v-ez))
+		t := math.Max(0, math.Min(1, (d-c.Tile)/seamWidth))
+		weight := t * t * (3 - 2*t)
+		far := proceduralCellHeight(u, v, worldSeedOrDefault(seed))
+		if weight >= 1 {
+			return far
+		}
+		near := c.seamEdge(u, v, ex, ez, seed...)
+		if math.IsInf(far, -1) && math.IsInf(near, -1) {
+			return math.Inf(-1)
+		}
+		a, b := near, far
+		if math.IsInf(a, -1) {
+			a = seamSea
+		}
+		if math.IsInf(b, -1) {
+			b = seamSea
+		}
+		h := a + (b-a)*weight
+		if h < .35 {
+			return math.Inf(-1)
+		}
+		return math.Floor(h*10+.5) / 10
 	}
 	if z < c.Shore-c.Tile/2 {
 		return math.Inf(-1)
@@ -123,8 +186,8 @@ func (c seaCoastLayout) blocked(x, y, z float64, seed ...uint32) bool {
 		}
 	}
 	worldSeed := worldSeedOrDefault(seed)
-	for _, feature := range proceduralFeaturesNear(x, z, worldSeed) {
-		for _, solid := range feature.solids(worldSeed) {
+	for _, feature := range proceduralFeaturesNear(x, z, treeTouch, worldSeed) {
+		for _, solid := range feature.solids(c.ground(feature.X, feature.Z, seed...)) {
 			if math.Abs(x-solid.X) < solid.Half+.85 && math.Abs(z-solid.Z) < solid.Half+.85 && y > solid.Bottom-.48 && y < solid.Top+.55 {
 				return true
 			}
@@ -170,8 +233,8 @@ func (c seaCoastLayout) nearest(x, y, z float64, seed ...uint32) float64 {
 		box(s.X-s.HX, s.X+s.HX, s.Z-s.HZ, s.Z+s.HZ, s.Bottom, s.Top)
 	}
 	worldSeed := worldSeedOrDefault(seed)
-	for _, feature := range proceduralFeaturesNear(x, z, worldSeed) {
-		for _, solid := range feature.solids(worldSeed) {
+	for _, feature := range proceduralFeaturesNear(x, z, treeReach, worldSeed) {
+		for _, solid := range feature.solids(c.ground(feature.X, feature.Z, seed...)) {
 			box(solid.X-solid.Half, solid.X+solid.Half, solid.Z-solid.Half, solid.Z+solid.Half, solid.Bottom, solid.Top)
 		}
 	}
@@ -216,8 +279,8 @@ func (c seaCoastLayout) landFloor(x, y, z, radius float64, seed ...uint32) float
 		}
 	}
 	worldSeed := worldSeedOrDefault(seed)
-	for _, feature := range proceduralFeaturesNear(x, z, worldSeed) {
-		for _, solid := range feature.solids(worldSeed) {
+	for _, feature := range proceduralFeaturesNear(x, z, 2.2+radius, worldSeed) {
+		for _, solid := range feature.solids(c.ground(feature.X, feature.Z, seed...)) {
 			if solid.Top <= y+.15 && math.Abs(x-solid.X) <= solid.Half+radius && math.Abs(z-solid.Z) <= solid.Half+radius {
 				top = math.Max(top, solid.Top)
 			}

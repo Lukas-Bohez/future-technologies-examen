@@ -119,8 +119,8 @@ func TestTasterZietWatDeFysicaTegenhoudt(t *testing.T) {
 	procedureel := 0
 	for x := -400.0; x <= 400 && procedureel < 40; x += 37 {
 		for z := -400.0; z <= 400 && procedureel < 40; z += 41 {
-			for _, f := range proceduralFeaturesNear(x, z, seed) {
-				for _, s := range f.solids(seed) {
+			for _, f := range proceduralFeaturesNear(x, z, treeReach, seed) {
+				for _, s := range f.solids(seaCoast.ground(f.X, f.Z, seed)) {
 					blokken = append(blokken, blok{s.X, s.Z, s.Half, s.Bottom, s.Top})
 					procedureel++
 				}
