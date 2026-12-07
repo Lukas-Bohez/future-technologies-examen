@@ -230,7 +230,7 @@ func (r *room) handler() http.Handler {
 	return mux
 }
 func main() {
-	addr := flag.String("listen", "127.0.0.1:4175", "HTTP-adres voor de klasdemo")
+	addr := flag.String("listen", "0.0.0.0:4175", "HTTP-adres voor de klasdemo en LAN-spelers")
 	tello := flag.String("tello-listen", "", "optioneel lokaal UDP-adres voor Tello State")
 	source := flag.String("tello-source", "127.0.0.1", "IPv4-adres van de Tello State-zender")
 	telloCmd := flag.String("tello-cmd", "", "optioneel commando-adres van een Tello EDU, bv. 192.168.10.1:8889")
@@ -299,12 +299,22 @@ func main() {
 		}
 		log.Fatal(err)
 	}
+	discovery, err := startLANDiscovery(listener)
+	if err != nil {
+		log.Printf("LAN-ontdekking niet beschikbaar; Getij start solo: %v", err)
+	} else {
+		defer discovery.close()
+		log.Printf("LAN-ontdekking actief; de oudste server beheert de gedeelde zee")
+	}
 	log.Printf("Getij op %s · open %s · sluit dit venster om te stoppen", *addr, page)
 	if *browser {
 		if err := openBrowser(page); err != nil {
 			log.Printf("browser openen lukte niet (%v): open %s zelf", err, page)
 		}
 	}
-	server := http.Server{Handler: withHardware(r.handler(), hw), ReadHeaderTimeout: 5 * time.Second}
+	server := http.Server{
+		Handler:           withLAN(withHardware(r.handler(), hw), discovery),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 	log.Fatal(server.Serve(listener))
 }

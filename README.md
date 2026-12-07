@@ -33,7 +33,9 @@ Met **Start fleszoektocht** stuur je tijdens de vlucht een verkenner langs de ku
 
 Met Go 1.22 of hoger start je vanaf de projectmap met **go run .**. Open [Getij](http://127.0.0.1:4175/) in je browser. De zee gebruikt WebGL en haalt Babylon.js 8.0.0 op via jsDelivr.
 
-Op GitHub Pages speel je solo. Voor multiplayer op hetzelfde netwerk start je op één laptop **go run . -listen 0.0.0.0:4175**. Open op elke laptop het LAN-adres van de host, bijvoorbeeld **http://192.168.1.10:4175/**. Elke speler klikt op **Start vlucht** en bestuurt een eigen oranje drone. Andere spelers zie je in blauw. De missie ondersteunt acht piloten. Iedereen kan een gezamenlijke noodstop geven. Bij verlies van stuurgegevens keert de drone van die speler na twee seconden terug naar zijn eigen dek.
+Op GitHub Pages speel je solo. Voor automatisch LAN-multiplayer start elke speler **go run .** op de eigen laptop en opent Getij lokaal. De servers vinden elkaar via multicast op hetzelfde lokale netwerk; de oudste bereikbare server beheert de gedeelde zee en de andere servers sturen `/api/sea`-verkeer daarnaartoe. Bij de eerste netwerktoegang kan Windows om toestemming voor privé-netwerken vragen. Sta dat toe. Gastnetwerken met client isolation of netwerken die multicast blokkeren, kunnen automatische ontdekking verhinderen. Dan kan iedereen rechtstreeks het LAN-adres van de host openen, bijvoorbeeld **http://192.168.1.10:4175/**. Als de host wegvalt, verloopt de ontdekking na enkele seconden en wordt de lokale zee solo.
+
+Getij toont **LAN** of **Solo** naast het aantal piloten. De gedeelde zee ondersteunt maximaal acht piloten. De LAN-proxy stuurt alleen `/api/sea` door: de hardwarepiloot blijft loopback-only en de DJI-brug blijft token-beveiligd. Een centrale server is nog niet ingericht; centrale multiplayer volgt later.
 
 ## Testen
 
