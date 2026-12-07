@@ -1,17 +1,17 @@
 # Getij · pitch met live demo
 
-**0:00–0:35 · Vraag aan de klas**
+## 0:00–0:35 · Het probleem
 
-Stel dat je met een kleine drone boven zee vliegt. De hoogtemeter blijft op drie meter staan. Is dat veilig? Kijk eens naar het water. Het referentiepunt van je hoogtemeter staat stil, maar die golf komt omhoog. Op het moment dat je het verschil ziet, moet je ook nog reageren. Voor studenten en bezoekers van een roboticalabo wilden we dat probleem voelbaar maken. Daarom geef ik de besturing even aan iemand anders.
+Geef een beginnende piloot de besturingen boven een kust vol golven en bomen. Die piloot moet tegelijk manoeuvreren, afstand houden en iemand in nood vinden. Getij laat zien welke beslissingen de drone kan overnemen terwijl de piloot zelf blijft vliegen.
 
-**0:35–1:20 · Laat iemand vliegen**
+## 0:35–1:20 · Test het golfalarm
 
-Klik op Start vlucht. De oranje drone is van jou. Vlieg met Z of S eens dwars over de golfkammen. Houd nu A ingedrukt, ook als het lampje knippert. Kijk linksboven naar de afstand. Je blijft vragen om te dalen, maar de beweging verandert zodra de marge te klein wordt. Laat A los en druk op E. Je ziet tegelijk wat je als piloot vraagt en wat de beveiliging toestaat. Dat onderscheid kunnen we hier opnieuw demonstreren zonder een toestel nat te maken.
+Klik op **Start vlucht**. Houd **A** ingedrukt op AZERTY, of **Q** op QWERTY. De meter geeft eerst aan hoeveel tijd er ongeveer overblijft vóór de hoogtegrens. Houd de toets ingedrukt om te laten zien wanneer de drone het dalen begrenst. De software projecteert positie en hoogte tot 1,5 seconde vooruit en vergelijkt die met de voorspelde golfhoogte en de obstakels onder het pad.
 
-**1:20–2:10 · Toon de techniek**
+## 1:20–2:10 · Geef de besturing door
 
-Start een nieuwe oefening en kies duizend toestellen. Eén bestuur je zelf. De andere volgen geprogrammeerde bewegingen boven hetzelfde golfveld. In Babylon.js gebruiken de zeetegels en de zwerm herhaalde exemplaren van dezelfde geometrie. Voor elke positie geeft een functie de hoogte van de bijbehorende watertegel. De besturing vergelijkt die hoogte met de gevraagde vlieghoogte. Dezelfde functie tekent het water. Daardoor correspondeert de waarschuwing met de golf die je ziet. De test houdt de daalknop 2.400 tijdstappen ingedrukt, ook tijdens het vliegen over tegelranden.
+Zoek een rood baken, richt de drone op de persoon en druk op **F** zodra het vizier oplicht. De foto telt mee voor alle spelers. Volg daarna de gele ringen richting het bos. De vlieghulp helpt bijsturen als je dicht bij de juiste koers komt. Bij een obstakel remt de drone en probeert hij erboven te klimmen. Met **C** schakel je tussen de volgcamera en de cockpit.
 
-**2:10–3:00 · Laat de grens en de noodstop zien**
+## 2:10–3:00 · Laat multiplayer en de noodstop zien
 
-Kies **Regenbui** en activeer de storing. De piloot geeft de besturing af en de drone keert terug naar het dek. Druk dan op spatie om te tonen dat de noodstop de oefening bevriest. Voor echte hardware testen we eerst de meetketen op tafel. In onze repetitie valt het Tello-signaal weg en toont Go na twee seconden **onbekend**. Bij een echte vlucht moeten we ook rekening houden met sensorvertraging, een begrensde stijgsnelheid en de overname via de zender. Welke van die drie zouden jullie als eerste testen?
+Laat een teamgenoot naast jou opstijgen. Iedereen bestuurt een eigen toestel en ziet de gezamenlijke reddingsteller. De civiele drones vliegen ondertussen hun eigen routes. Toon de gezamenlijke noodstop. Leg uit dat de reddingsvlucht in de browser een simulatie is en dat de aparte hardwaretafel verbinding, noodstop en verbindingsverlies met de tafelopstelling controleert.

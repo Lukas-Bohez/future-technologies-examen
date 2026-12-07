@@ -115,6 +115,7 @@ function launch(B) {
   let overview=false, firstPerson=false, cameraSnap=true, nextWorldUpdate=0, canReset=true;
   let shared=false, online=false, pending=null, sending=null, revision=0, found=new Set();
   let connecting=!location.hostname.endsWith('github.io');
+  let connectionAttempts=0;
   const client=sessionStorage.getItem('getij-piloot')||Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16)).join('-');
   sessionStorage.setItem('getij-piloot',client);
   const keys=new Set(), reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -175,6 +176,7 @@ function launch(B) {
   function order(action,target){
     if(pending?.action==='stop')return;
     pending={action,n:Number(el('size').value),revision,fault:el('sea-fault').value,target,round};
+    if(action==='reset')el('fly').disabled=true;
   }
   function stop(){if(shared)order('stop');else halt();}
   function start(){
@@ -267,6 +269,7 @@ function launch(B) {
 
   reset();
   function receive(f) {
+    if(f.T<t)nextWorldUpdate=0;
     if(revision!==f.Revision){
       revision=f.Revision;keys.clear();
       if(f.Mode==='dek'){cameraSnap=true;el('photo-preview').hidden=true;}
@@ -300,7 +303,7 @@ function launch(B) {
     const payload=cmd||(state==='vlucht'?{action:'input',revision,...flightInput()}:null);
     try{
       const options={
-        cache:'no-store',signal:AbortSignal.timeout(1500),
+        cache:'no-store',signal:AbortSignal.timeout(connecting?2800:1500),
         headers:{'X-Getij-Client':client},
       };
       if(payload){
@@ -309,10 +312,15 @@ function launch(B) {
         options.body=JSON.stringify({...payload,client});
       }
       const res=await fetch('./api/sea',options);
+      if(connecting&&(res.status===404||(!res.headers.get('Content-Type')?.includes('application/json')&&res.ok))){
+        connecting=false;
+        return;
+      }
       if(!res.ok&&res.status!==409)throw Error();
       const f=await res.json();
       if(!Array.isArray(f.Peers))throw Error();
       shared=online=true;
+      connecting=false;
       receive(f);
       if(cmd?.action==='photo'){
         const target=targets.find(item=>item.id===cmd.target);
@@ -330,10 +338,11 @@ function launch(B) {
       online=false;
       keys.clear();
       if(shared)say('Serververbinding onderbroken. Je drone keert automatisch naar zijn dek terug.');
+      else if(++connectionAttempts>=3){connecting=false;say('Solo gestart. De multiplayerhost is tijdelijk onbereikbaar.');}
     }finally{
       sending=null;
-      connecting=false;
       if(shared)setTimeout(synchronize,90);
+      else if(connecting)setTimeout(synchronize,300);
     }
   }
 
@@ -386,7 +395,7 @@ function launch(B) {
   }
 
   let started=false, lastRender=0;
-  engine.runRenderLoop(()=>{
+  function render(){
     const now=performance.now();
     if(now-lastRender<25)return;
     const dt=lastRender?Math.min(.06,(now-lastRender)/1000):0;
@@ -448,7 +457,7 @@ function launch(B) {
     if(el('meter').textContent!==meter)el('meter').textContent=meter;
     el('reticle').hidden=state!=='vlucht'||overview;
     el('reticle').classList.toggle('ready',ready);
-    const starting=pending?.action==='start'||sending?.action==='start';
+    const starting=['start','reset'].includes(pending?.action)||['start','reset'].includes(sending?.action);
     el('fly').disabled=connecting||state!=='dek'||(shared&&(!online||starting||latestPeers.length>=8));
     el('size').disabled=shared?!canReset:state!=='dek';
     el('again').disabled=shared&&!canReset;
@@ -456,6 +465,17 @@ function launch(B) {
     el('photo').disabled=el('trigger-fault').disabled||overview;
     scene.render();
     if(!started){started=true;el('sea-loading').hidden=true;el('sea-hud').hidden=false;}
+  }
+  engine.runRenderLoop(()=>{
+    try{
+      render();
+    }catch(error){
+      console.error(error);
+      engine.stopRenderLoop();
+      el('fly').disabled=true;
+      el('sea-loading').hidden=false;
+      el('sea-loading').textContent='De weergave is gestopt. Herlaad Getij om opnieuw te verbinden.';
+    }
   });
   window.addEventListener('resize',resize);
   if(connecting)synchronize();
