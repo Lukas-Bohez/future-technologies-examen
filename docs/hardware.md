@@ -20,3 +20,15 @@ Voor de DJI Mini-route leest een Android-app de SDK-metingen uit en kan die als 
 3. Vergelijk de batterijwaarde met de waarde van de bediening. Onderbreek de verbinding en controleer dat Dronebench na twee seconden eenmaal **onbekend** meldt zonder de oude hoogte en batterij te herhalen. Noteer toestelmodel, firmware en gemeten waarden.
 
 De browsernoodstop grijpt in op de virtuele vlucht. Een fysieke demonstratie vereist een apart geteste overname met de zender en een afgebakende proefzone. Controleer vooraf de toestelhandleiding en de locatie. De Belgische OPEN-categorie verbiedt overvliegen van bijeenkomsten van mensen. [FOD Mobiliteit · opleiding A1/A3](https://mobilit.belgium.be/nl/file/11722/download?token=ssQBAwSw#page=57) · [Droneguide](https://map.droneguide.be/)
+
+## Status lezen vanuit Babylon
+
+Start de Go-server met `go run . -tello-listen <wifi-ip-laptop>:8890 -tello-source <ip-drone>`. Gebruik daarbij één ontvanger voor poort 8890. Vraag vanuit de lokaal gehoste interface `GET ./api/hardware/telemetry` op. Voor de openbare GitHub Pages-demo is deze route afwezig.
+
+| Status | JSON-velden | Weergave |
+|---|---|---|
+| `ontvangen` | `battery_percent`, `height_m` | De laatste batterij- en hoogtemeting |
+| `onbekend` | `reason` | Nog geen geldige meting of de verbinding is weg. Verberg oude waarden. |
+| `uitgeschakeld` | Alleen `status` | De server is gestart zonder UDP-ontvanger. |
+
+De route levert de laatst ontvangen waarden als JSON met `Cache-Control: no-store`. De hoogtemeting is de door de Tello gemelde hoogte. Getij berekent zijn virtuele afstand boven water apart.

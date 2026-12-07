@@ -1,4 +1,4 @@
-package main
+package telemetry
 
 import (
 	"errors"
@@ -9,12 +9,12 @@ import (
 )
 
 func TestTelemetrie(t *testing.T) {
-	m, err := parseState("pitch:0;tof:20;h:120;bat:0;baro:123.9;\r\n")
+	m, err := ParseState("pitch:0;tof:20;h:120;bat:0;baro:123.9;\r\n")
 	if err != nil || *m.Height != 1.2 || *m.Battery != 0 {
 		t.Fatalf("%+v %v", m, err)
 	}
 	for _, bad := range []string{"h:4;", "h:4;bat:102;", "h:4;bat:10;bat:9;", "h:NaN;bat:20;"} {
-		if _, err := parseState(bad); err == nil {
+		if _, err := ParseState(bad); err == nil {
 			t.Fatalf("geaccepteerd: %s", bad)
 		}
 	}
@@ -38,8 +38,8 @@ func TestUDPVerliesVerbergtOudeMeting(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := errors.New("proef klaar")
-	var results []measurement
-	err = monitor(receiver, netip.MustParseAddr("127.0.0.1"), 30*time.Millisecond, func(m measurement) error {
+	var results []Measurement
+	err = Monitor(receiver, netip.MustParseAddr("127.0.0.1"), 30*time.Millisecond, func(m Measurement) error {
 		results = append(results, m)
 		if len(results) == 2 {
 			return done
