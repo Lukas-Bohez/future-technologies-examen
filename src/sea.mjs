@@ -1,7 +1,7 @@
 import {
   advancePilot, crossedRing, returnToDeck, wave, tile, surface, terrainUnderDrone, rescuePhotoScore, clearance, warningClearance,
 } from './sea-physics.mjs';
-import {COCKPIT_FAR,COCKPIT_FOV,cockpitPose,cockpitScore} from './sea-camera.mjs';
+import {COCKPIT_FAR,COCKPIT_FOV,PHOTO_RANGE,cockpitPose,cockpitScore} from './sea-camera.mjs';
 import {buildCoast,coastHeight,COAST_BOUNDS,flightBlocked,LABEL,RADIO,SEARCH_SITES,SHORE_Z,needsHelp,setRadioPosition,setWorldSeed} from './coast.mjs';
 import {DEFAULT_WORLD_SEED} from './procedural-world.mjs';
 import {ACTIVE_OBJECTIVES,spawnRescueObjective,spawnRingObjective} from './world-objectives.mjs';
@@ -14,7 +14,7 @@ import {buildHazards} from './hazards-view.mjs';
 
 const el = id => document.getElementById(id);
 const commonKeys = {
-  s:'achter', d:'rechts', e:'omhoog',
+  s:'achter', d:'rechts', e:'omhoog', shift:'boost',
   arrowup:'pitch-voor', arrowdown:'pitch-achter', arrowleft:'draai-links', arrowright:'draai-rechts',
 };
 const layouts={
@@ -25,6 +25,7 @@ const layouts={
 function launch(B) {
   if (!B) throw Error('Babylon.js kon niet laden.');
   const canvas = el('sea');
+  el('photo-range').textContent=PHOTO_RANGE;
   const engine = new B.Engine(canvas, true, {stencil:false});
   const scene = new B.Scene(engine);
   // Het cockpitvenster linksonder: 16:9, een vierde van de breedte, met een marge van 12 px.
@@ -496,7 +497,7 @@ function launch(B) {
     if(state!=='vlucht')return;
     if(overview){say('Wissel naar je dronecamera om een foto te maken.');return;}
     const target=photoTarget();
-    if(!target){say('Geen doel in het cockpitbeeld. Druk op C om te zien wat de camera ziet.');return;}
+    if(!target){say('Breng een doel binnen '+PHOTO_RANGE+' m in het cockpitbeeld. Druk op C om het kader te zien.');return;}
     const exposure=takeExposure();
     if(target.bottle){
       if(shared){order('bottle',undefined,exposure);return;}
@@ -560,7 +561,7 @@ function launch(B) {
   for(const [type,down] of [['keydown',true],['keyup',false]]){
     window.addEventListener(type,e=>{
       const key=bindings[e.key.toLowerCase()];
-      if(!down){if(key)keys.delete(key);return;}
+      if(!down){if(key&&(key!=='boost'||!e.shiftKey))keys.delete(key);return;}
       if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT')return;
       if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();stop();return;}
       if(e.key.toLowerCase()==='f'&&!e.repeat){e.preventDefault();photograph();return;}
@@ -576,7 +577,7 @@ function launch(B) {
   window.addEventListener('blur',()=>keys.clear());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)keys.clear();});
   for(const [key,text] of [['links','←'],['voor','↑'],['achter','↓'],['rechts','→'],['omhoog','Stijg'],['omlaag','Daal'],
-    ['draai-links','Draai links'],['draai-rechts','Draai rechts']]){
+    ['draai-links','Draai links'],['draai-rechts','Draai rechts'],['boost','Boost']]){
     const b=document.createElement('button');b.textContent=text;b.ariaLabel=key;el('pad').append(b);
     b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(key);};
     b.onlostpointercapture=()=>keys.delete(key);
@@ -584,7 +585,7 @@ function launch(B) {
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   function flightInput(){
     return {x:axis('rechts','links'),y:axis('omhoog','omlaag'),z:axis('voor','achter')||
-      .5*axis('pitch-voor','pitch-achter'),yaw:axis('draai-rechts','draai-links')};
+      .5*axis('pitch-voor','pitch-achter'),yaw:axis('draai-rechts','draai-links'),boost:keys.has('boost')};
   }
 
   reset();
@@ -679,7 +680,7 @@ function launch(B) {
       receive(f);
       if(cmd?.action==='photo'){
         if(res.ok&&photographed)captureRescue(photographed,cmd.exposure);
-        else say('Foto niet bevestigd. Breng je doel opnieuw in het cockpitbeeld.');
+        else say('Foto niet bevestigd. Breng je doel binnen '+PHOTO_RANGE+' m opnieuw in het cockpitbeeld.');
       }else if(cmd?.action==='bottle'&&res.ok){
         finishSearch(cmd.exposure);
       }else if(cmd?.action==='search'&&res.ok){
@@ -901,7 +902,7 @@ function launch(B) {
       ? 'Hoogtegrens over '+p.alertIn.toFixed(1).replace('.',',')+' s'
       : p.radioLimit?'Grens van het zenderbereik':p.trafficLimit?'Remt voor een andere drone'
       : p.warning?'Lage vrije hoogte':p.dodging?'Ontwijkt '+(p.dodging==='ballon'?'een ballon':'meeuwen')
-      : p.assisted?'Vlieghulp grijpt in':'Vrije vlucht';
+      : p.assisted?'Vlieghulp grijpt in':keys.has('boost')?'Boost actief':'Vrije vlucht';
     if(stopReason)labels.stil='Noodstop · '+stopReason;
     const label=shared&&!online?'Geen verbinding':labels[state]||flightLabel;
     if(el('alarm').textContent!==label)el('alarm').textContent=label;

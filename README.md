@@ -1,6 +1,6 @@
 # Getij · dronezwerm boven een voxelzee
 
-Getij is een reddingssimulatie in Babylon.js. Vlieg met je oranje drone boven de golven en verder over het strand, het bos en de vuurtoren. Fotografeer mensen in nood om het reddingsteam te verwittigen. Elke ronde brengt nieuwe meldingen op andere plekken. De hoogtebeveiliging houdt rekening met golven, terrein, obstakels en mensen.
+Getij is een reddingssimulatie in Babylon.js. Vlieg met je oranje drone boven de golven en verder over het strand, het bos en de vuurtoren. Fotografeer mensen in nood om het reddingsteam te verwittigen. Na een redding komt er een nieuwe oproep. De hoogtebeveiliging houdt rekening met golven, terrein, obstakels en mensen.
 
 **[Speel Getij](https://lukas-bohez.github.io/future-technologies-examen/)** · [Pitch van drie minuten](docs/pitch.md) · [Video van de eerste kustdemo](docs/getij-demo.webm)
 
@@ -9,23 +9,23 @@ Getij is een reddingssimulatie in Babylon.js. Vlieg met je oranje drone boven de
 
 ## Downloaden en starten
 
-Download de nieuwste versie bij [Releases](https://github.com/Lukas-Bohez/future-technologies-examen/releases/latest): **Getij-…-windows-amd64.exe** voor Windows, of het bestand voor Linux of macOS. Dubbelklik: Getij start op http://127.0.0.1:4175/ en opent je browser. Sluit het venster om te stoppen. Voor de 3D-wereld haalt de browser Babylon.js op via internet.
+De openbare demo volgt de branch `dev`. Start dezelfde versie lokaal met `go run .` vanuit de projectmap. Op [GitHub Releases](https://github.com/Lukas-Bohez/future-technologies-examen/releases/latest) staan ook kant-en-klare builds voor Windows, Linux en macOS. Die horen bij de versietag die op de release staat.
 
 Windows kan waarschuwen omdat het programma niet ondertekend is: kies **Meer info → Toch uitvoeren**. Op macOS: rechtsklik → **Open**. Voor multiplayer in de klas start je `Getij-…exe -listen 0.0.0.0:4175` en opent iedereen het LAN-adres van die laptop.
 
 ## Bediening
 
-Start de vlucht. Met **Z/S** kantel je de neus en vlieg je voor- of achteruit. Met **Q/D** vlieg je zijwaarts. **E/A** regelt de hoogte. **↑/↓** stuurt de pitch met kleinere uitslag en **←/→** draait de neus. Richtingen volgen de neus van de drone. Bij loslaten vlakt de drone af en remt geleidelijk. Op een touchscreen kun je de knoppen vasthouden. Bij weinig vrije hoogte knipperen het lampje en de melding. De hoogtebeveiliging rekent met 1,2 spelmeter vrije ruimte onder de romp. Spatie bevriest de oefening. Alleen **Nieuwe oefening** heft de noodstop op.
+Start de vlucht. Met **Z/S** kantel je de neus en vlieg je voor- of achteruit. Met **Q/D** vlieg je zijwaarts. **E/A** regelt de hoogte. **↑/↓** stuurt de pitch met kleinere uitslag en **←/→** draait de neus. Houd **Shift** ingedrukt voor een horizontale kruissnelheid van 18 spelmeter per seconde. Richtingen volgen de neus van de drone. Bij loslaten vlakt de drone af en remt geleidelijk. Op een touchscreen kun je de knoppen vasthouden. Bij weinig vrije hoogte knipperen het lampje en de melding. De hoogtebeveiliging rekent met 1,2 spelmeter vrije ruimte onder de romp. Spatie bevriest de oefening. Alleen **Nieuwe oefening** heft de noodstop op.
 
-Kies **QWERTY** bij Toetsenbord voor **W/S** vooruit en achteruit, **A/D** zijwaarts en **E/Q** stijgen en dalen. Wissel met **C** tussen volgcamera en cockpitcamera. Met **Kaartoverzicht** zie je het hele gebied. Zoek de rode bakens, breng iemand in het cockpitbeeld en druk op **F** zodra het vizier oplicht. Ook vanuit de volgcamera neemt **F** een cockpitfoto. De foto blijft in je browser. In multiplayer delen spelers de reddingsteller en krijgen ze tegelijk nieuwe oproepen.
+Kies **QWERTY** bij Toetsenbord voor **W/S** vooruit en achteruit, **A/D** zijwaarts en **E/Q** stijgen en dalen. Wissel met **C** tussen volgcamera en cockpitcamera, of zet met **P** het kleine cockpitvenster aan. Zoek de rode bakens, breng iemand binnen 18 spelmeter in het cockpitbeeld en druk op **F** zodra het vizier oplicht. Hetzelfde bereik geldt voor de fles. Ook vanuit de volgcamera neemt **F** een cockpitfoto. De foto blijft in je browser. In multiplayer delen spelers de reddingsteller en de nieuwe oproepen.
 
-De autonome drones verkennen verschillende delen van de kust. Civiele drones wijken al uit voor de verwachte vliegroute van een reddingsdrone. De reddingsdrone houdt een noodsignaal in beeld. Strandbezoekers wandelen, spelen met een ballon of kijken naar zee. Bij een incident maken ze ruimte en bij regen trekken ze richting de duinen. Onder **Wat doen de drones en strandbezoekers?** zie je hun actuele beslissingen. Via **Civiele drones** kies je zes of twaalf toestellen, of een belastingproef met 1.000 toestellen.
+De autonome drones verkennen de kust. Civiele drones maken plaats voor de reddingsdrone en wijken uit voor ballonnen en meeuwen. Onder **Wat doen de drones en strandbezoekers?** zie je hun actuele beslissingen. Via **Civiele drones** kies je zes of twaalf toestellen, of de grote zwerm met 1.000 toestellen die elk een bestemming kiezen en onderling afstand houden.
 
 De hoogtewaarschuwing kijkt tot 1,5 seconde vooruit. Ze projecteert de huidige snelheid en berekent de golf- en terreinhoogte onder het voorspelde pad. De waarschuwing toont de geschatte tijd tot de dalingsgrens. Bij het bereiken van de grens houdt de simulator de drone op veilige hoogte.
 
-De kaart loopt visueel door achter het vlieggebied. De zendboei bepaalt de onzichtbare vlieggrens. Je ziet het resterende bereik in de HUD, en de besturing remt bij de grens. Spelers houden onderling afstand. Civiele drones kiezen zelf een uitwijkrichting bij naderend verkeer.
+De kust loopt door naar nieuwe gebieden met terrein en obstakels. De zendboei bepaalt de vlieggrens. Je ziet het resterende bereik op het scherm. Bij het verplaatsen van de zender moeten de landingsdekken en actieve spelers binnen bereik blijven.
 
-Volg vanaf het strand de vijf ringen tussen de bomen, onder de kruinen en door de grot. Vlieg door het midden van de gele ring. Als je ongeveer op koers zit, helpt de drone met richting en hoogte. Voor een stam, wand of plafond remt de vlieghulp. Na vijf geldige passages verschijnen nieuwe ringen op andere plekken. Iedere piloot heeft een eigen parcoursstand.
+Vlieg van beide kanten door het midden van een gele hoepel. Na elke geldige passage verschijnt een nieuwe hoepel op een andere plek. In multiplayer delen de spelers de teller. De vlieghulp remt voor stammen, wanden en plafonds. In de grot kun je onder het dak door.
 
 Met **Start fleszoektocht** stuur je tijdens de vlucht een verkenner langs de kust. Zoek ondertussen zelf naar de groene fles. Zodra de verkenner de fles spot, meldt hij een sector. Richt je drone van dichtbij op de fles en druk op **F**. In multiplayer delen de spelers dezelfde zoekopdracht. Na een geslaagde foto kun je opnieuw zoeken op een andere plek.
 

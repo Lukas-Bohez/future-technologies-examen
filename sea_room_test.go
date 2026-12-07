@@ -465,6 +465,37 @@ func TestCockpitkaderMetBeeldverhoudingEnRotsdak(t *testing.T) {
 	}
 }
 
+func TestCockpitfotoBegrenstWerkelijkeAfstand(t *testing.T) {
+	pilot, weather := seaPose{Y: 6}, seaWeather{}
+	if !cockpitCanFrame(pilot, 0, 5, 18, 16.0/9, 0, weather) {
+		t.Fatal("zichtbaar doel binnen bereik geweigerd")
+	}
+	if cockpitCanFrame(pilot, 0, 5, 19, 16.0/9, 0, weather) || cockpitCanFrame(pilot, 9, 5, 17, 16.0/9, 0, weather) {
+		t.Fatal("doel buiten de werkelijke fotoafstand aanvaard")
+	}
+}
+
+func TestGedeeldeBoostVersneltHorizontaal(t *testing.T) {
+	start := seaPlayer{seaPose: seaPose{Mode: "vlucht", Y: 12}}
+	normal := seaPilot{seaPlayer: start, input: seaCommand{Z: 1}}
+	boosted := seaPilot{seaPlayer: start, input: seaCommand{Z: 1, Boost: true}}
+	const dt = 1.0 / 60
+	for tick := 0; tick < 60; tick++ {
+		normal.advance(dt, float64(tick)*dt, nil, seaWeather{})
+		boosted.advance(dt, float64(tick)*dt, nil, seaWeather{})
+	}
+	if boosted.vz <= 2*normal.vz || boosted.Y != normal.Y {
+		t.Fatalf("boost veranderde de snelheid of hoogte onjuist: snelheden %.2f en %.2f", normal.vz, boosted.vz)
+	}
+	boosted.input.Boost = false
+	for tick := 60; tick < 120; tick++ {
+		boosted.advance(dt, float64(tick)*dt, nil, seaWeather{})
+	}
+	if math.Abs(boosted.vz-7) >= .3 {
+		t.Fatalf("boost blijft actief na loslaten: %.2f", boosted.vz)
+	}
+}
+
 func TestRegenKeertAllePilotenOmEnBlokkeertVertrek(t *testing.T) {
 	now := time.Now()
 	room := newSea(now)

@@ -58,6 +58,20 @@ test('De drone vliegt in neusrichting, kantelt en remt geleidelijk af',()=>{
   assert.ok(p.vx>0&&p.vx<vx&&p.pitch>0&&p.pitch<pitch);
 });
 
+test('Boost versnelt horizontaal en stopt bij loslaten',()=>{
+  const normal={x:0,z:0,y:12}, boosted={...normal};
+  const input={x:0,y:0,z:1};
+  const dt=1/60;
+  for(let n=0;n<60;n++){
+    advancePilot(normal,input,dt,n*dt,[],[],()=>0);
+    advancePilot(boosted,{...input,boost:true},dt,n*dt,[],[],()=>0);
+  }
+  assert.ok(boosted.vz>2*normal.vz);
+  assert.equal(boosted.y,normal.y);
+  for(let n=60;n<120;n++)advancePilot(boosted,input,dt,n*dt,[],[],()=>0);
+  assert.ok(Math.abs(boosted.vz-7)<.3);
+});
+
 test('De hoogtebeveiliging volgt de vaste kust en de bewegende zee',()=>{
   const p={x:0,z:65,y:7};
   for(let n=0;n<200;n++)advancePilot(p,{x:0,z:0,y:-1},1/60,n/60);
@@ -81,6 +95,13 @@ test('De cockpitfoto houdt rekening met de beeldverhouding en obstakels',()=>{
   assert.equal(cockpitScore(pilot,target,.7,0,()=>0),Infinity);
   assert.equal(cockpitScore({x:-5,y:7,z:60},{x:0,y:7,z:66},16/9,0,()=>0),Infinity);
   assert.ok(Number.isFinite(cockpitScore({x:0,y:7,z:60},{x:0,y:6,z:68},16/9,0,()=>0)));
+});
+
+test('Een doel in beeld telt alleen binnen achttien meter vanaf de cockpitlens',()=>{
+  const pilot={x:0,y:6,z:0,yaw:0};
+  assert.ok(Number.isFinite(cockpitScore(pilot,{x:0,y:5,z:18},16/9,0,()=>0)));
+  assert.equal(cockpitScore(pilot,{x:0,y:5,z:19},16/9,0,()=>0),Infinity);
+  assert.equal(cockpitScore(pilot,{x:9,y:5,z:17},16/9,0,()=>0),Infinity);
 });
 
 test('De voorspelling waarschuwt vóór de huidige hoogtebeveiliging ingrijpt',()=>{

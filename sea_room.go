@@ -88,6 +88,7 @@ type seaCommand struct {
 	X, Y, Z, Yaw   float64
 	Aspect         float64
 	Revision       uint64
+	Boost          bool
 }
 
 type seaPilot struct {
@@ -156,6 +157,7 @@ func newSea(now time.Time) *seaRoom {
 // Zo ver kijkt de golfvoorspelling vooruit, in seconden.
 const seaVooruit = 3.0
 const seaHullRadius = 1.24
+const seaBoostSpeed = 18.0
 
 // Hoogste tegel onder de omhullende straal plus de afstand tot de romp.
 func seaFloor(x, y, z, t, pitch, roll float64, people []seaTarget, weather seaWeather, seed ...uint32) float64 {
@@ -286,8 +288,12 @@ func (p *seaPilot) advance(dt, t float64, people []seaTarget, weather seaWeather
 	weight := 1 - math.Exp(-4*dt)
 	p.Pitch += (forward*.35 - p.Pitch) * weight
 	p.Roll += (-side*.35 - p.Roll) * weight
-	p.vx += ((side*cos+forward*sin)*7 - p.vx) * weight
-	p.vz += ((forward*cos-side*sin)*7 - p.vz) * weight
+	speed := 7.0
+	if p.input.Boost {
+		speed = seaBoostSpeed
+	}
+	p.vx += ((side*cos+forward*sin)*speed - p.vx) * weight
+	p.vz += ((forward*cos-side*sin)*speed - p.vz) * weight
 	p.vy += (p.input.Y*4 - p.vy) * weight
 	previous := p.seaPose
 	p.assistForest(weight, seed...)

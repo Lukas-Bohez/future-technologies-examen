@@ -64,7 +64,12 @@ func TestZeeTweeHTTPClients(t *testing.T) {
 	sea.pilots["testpiloot"].X, sea.pilots["testpiloot"].Y, sea.pilots["testpiloot"].Z = 0, 22, 0
 	sea.people[0] = seaTarget{ID: target.ID, Serial: target.Serial, X: 0, Z: 20, Top: 20, Kind: "strand"}
 	sea.Unlock()
-	command(pilot, `{"client":"testpiloot","action":"photo","target":1,"targetSerial":`+strconv.FormatUint(uint64(target.Serial), 10)+`,"round":1,"aspect":1.7777778,"revision":1}`, 200)
+	photo := `{"client":"testpiloot","action":"photo","target":1,"targetSerial":` + strconv.FormatUint(uint64(target.Serial), 10) + `,"round":1,"aspect":1.7777778,"revision":1}`
+	command(pilot, photo, 409)
+	sea.Lock()
+	sea.people[0].Z = 12
+	sea.Unlock()
+	command(pilot, photo, 200)
 	if f := read(viewer, "testkijker"); len(f.Targets) != activeObjectives || f.Targets[0].Serial == target.Serial || f.Rescued != 1 {
 		t.Fatal("gedeelde foto vervangt het doel niet", f)
 	}

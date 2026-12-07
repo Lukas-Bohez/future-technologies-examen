@@ -6,6 +6,7 @@ import {avoidHazards} from './hazards.mjs';
 // Spelmeters en spelgrenzen voor het virtuele golfbassin.
 // De grenzen voor vrije hoogte komen uit src/zee-grenzen.json (zie zee-grenzen.test.mjs).
 export const tile = 2, clearance = 1.2, warningClearance = 1.85;
+export const boostSpeed = 18;
 export function wave(x,z,t,weather) {
   const u=Math.round(x/tile)*tile, v=Math.round(z/tile)*tile;
   const strength=weather?weatherStrength(weather,t):0;
@@ -143,8 +144,9 @@ export function advancePilot(p, input, dt, t, people=PEOPLE,traffic=[],waveAt=wa
   const ease=(current,target)=>(current||0)+(target-(current||0))*weight;
   p.pitch=ease(p.pitch,forward*.35);
   p.roll=ease(p.roll,-side*.35);
-  p.vx=ease(p.vx,(side*cos+forward*sin)*7);
-  p.vz=ease(p.vz,(forward*cos-side*sin)*7);
+  const speed=input.boost?boostSpeed:7;
+  p.vx=ease(p.vx,(side*cos+forward*sin)*speed);
+  p.vz=ease(p.vz,(forward*cos-side*sin)*speed);
   p.vy=ease(p.vy,input.y*4);
   assistForest(p,input,weight,ring);
   // Ballonnen en meeuwen: de stuurhulp wijkt zelf uit, daarna gelden de hoogtegrenzen nog.
