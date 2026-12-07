@@ -45,6 +45,9 @@ type piloot struct {
 	Mode                        string
 	Slot                        int
 	Gap, Kam, Voorspeld, TotKam float64
+	// Nabij: afstand tot grond, boom of rotswand in elke richting. nil bij
+	// een oudere server die het nog niet stuurt.
+	Nabij *float64
 }
 
 type zeeAntwoord struct {
@@ -86,6 +89,10 @@ func volg(a zeeAntwoord, slot int) zee {
 	switch p.Mode {
 	case "vlucht":
 		z.Mode, z.Gap, z.Kam, z.Voorspeld, z.TotKam = "vlucht", p.Gap, p.Kam, p.Voorspeld, p.TotKam
+		// Een muur of boom opzij telt zoals water eronder: de kleinste afstand.
+		if p.Nabij != nil && *p.Nabij < z.Gap {
+			z.Gap = *p.Nabij
+		}
 	case "terugkeer", "onbekend":
 		z.Mode = "verbinding weg"
 	case "stil":

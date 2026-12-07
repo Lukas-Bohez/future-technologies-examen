@@ -40,6 +40,8 @@ type seaPose struct {
 	// Voorspeld: kleinste vrije hoogte in de komende 3 s als de drone blijft hangen.
 	// TotKam: seconden tot dat moment. Zie docs/golfberekening.md.
 	Kam, Voorspeld, TotKam float64
+	// Nabij: afstand tot grond, boom of rotswand in elke richting (parkeersensor).
+	Nabij float64
 }
 
 type seaPlayer struct {
@@ -153,6 +155,9 @@ func (p *seaPilot) active() bool {
 func (p *seaPilot) snapshot() seaPlayer {
 	pose := p.seaPlayer
 	pose.VX, pose.VY, pose.VZ = p.vx, p.vy, p.vz
+	if p.Mode == "vlucht" {
+		pose.Nabij = seaCoast.nearest(p.X, p.Y, p.Z)
+	}
 	return pose
 }
 

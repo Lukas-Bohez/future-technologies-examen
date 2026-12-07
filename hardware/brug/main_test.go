@@ -478,3 +478,31 @@ func TestBewakerProefStuurtGeenNoodstop(t *testing.T) {
 		t.Fatalf("zonder server is er niemand om te stoppen: %+v", u)
 	}
 }
+
+// Een boom of muur opzij telt zoals water eronder: de module krijgt de
+// kleinste afstand. Een oudere server zonder Nabij werkt zoals voordien.
+func TestVolgNabij(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	for _, c := range []struct {
+		gap   float64
+		nabij *float64
+		wil   float64
+	}{
+		{3, nil, 3},      // oudere server
+		{3, f(1.3), 1.3}, // boom opzij
+		{1.5, f(4), 1.5}, // niets in de buurt, water dichter
+		{2, f(0), 0},     // tegen de muur
+	} {
+		z := volg(zeeAntwoord{Peers: []piloot{{Mode: "vlucht", Gap: c.gap, Nabij: c.nabij}}}, -1)
+		if z.Gap != c.wil {
+			t.Errorf("gap %v nabij %v: %v, wil %v", c.gap, c.nabij, z.Gap, c.wil)
+		}
+	}
+	var a zeeAntwoord
+	if err := json.Unmarshal([]byte(`{"Peers":[{"Mode":"vlucht","Gap":3,"Nabij":0.9}]}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	if z := volg(a, -1); z.Gap != .9 {
+		t.Fatalf("uit json: %v", z.Gap)
+	}
+}

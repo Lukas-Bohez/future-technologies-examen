@@ -22,6 +22,8 @@ Geen enkele pin is een strapping-pin, dus flashen werkt met alles aangesloten. B
 
 ## Wat je ziet en hoort
 
+De module werkt als een parkeersensor in alle richtingen. Ze krijgt de kleinste van twee afstanden: de vrije hoogte boven water of grond (`Gap`), en de afstand tot grond, een boom of een rotswand in elke richting (`Nabij`, berekend in `sea_coast.go`). Een muur opzij piept dus net zoals een golf eronder. In de grot piept ze daardoor bijna altijd: daar is alles dichtbij.
+
 Boven de golven werkt de buzzer als de parkeersensor van een auto: één toon, die sneller piept naarmate de golftop dichterbij komt en blijft aanhouden vlak bij het water. Het tempo hangt af van twee dingen: hoeveel vrije hoogte er straks nog is, en hoe snel die top er is. Het snelste van de twee telt (`ParkeerInterval` in [golfwacht/patroon.go](golfwacht/patroon.go)). In de zee-demo kijkt de module **3 s vooruit**: de server rekent met dezelfde sinussen als de golven uit hoe laag de volgende top onder de drone komt. "Let op" klinkt daardoor al terwijl de drone nog ruim boven het water hangt, en niet pas als het te laat is. De rekensom en de bronnen staan in [docs/golfberekening.md](../docs/golfberekening.md).
 
 | Toestand | Led | Buzzer |

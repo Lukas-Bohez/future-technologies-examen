@@ -88,6 +88,47 @@ func (c seaCoastLayout) blocked(x, y, z float64) bool {
 	return false
 }
 
+// Hoe ver de drone reikt: opzij dezelfde marge als blocked, onder dezelfde
+// als seaFloor. nabijBereik: verder kijkt de golfwacht niet (ruim boven de
+// waarschuwing van 1,85 m).
+const (
+	droneOpzij  = .85
+	droneHoogte = .24
+	nabijBereik = 4.0
+)
+
+// nearest is de kleinste afstand van de drone tot de grond, een boom of een
+// rotswand, in elke richting: wat een parkeersensor meet. Boven open zee en
+// verder dan nabijBereik geeft ze nabijBereik. De golven zitten al in Gap.
+func (c seaCoastLayout) nearest(x, y, z float64) float64 {
+	best := nabijBereik
+	box := func(minX, maxX, minZ, maxZ, bottom, top float64) {
+		dx := math.Max(0, math.Max(minX-droneOpzij-x, x-maxX-droneOpzij))
+		dz := math.Max(0, math.Max(minZ-droneOpzij-z, z-maxZ-droneOpzij))
+		dy := math.Max(0, math.Max(bottom-droneHoogte-y, y-top-droneHoogte))
+		best = math.Min(best, math.Sqrt(dx*dx+dy*dy+dz*dz))
+	}
+	r := nabijBereik + droneOpzij + c.Tile/2
+	if z+r >= c.Shore-c.Tile/2 {
+		for u := x - r; u <= x+r; u += c.Tile {
+			for v := z - r; v <= z+r; v += c.Tile {
+				h := c.ground(u, v)
+				if math.IsInf(h, -1) {
+					continue
+				}
+				// Middelpunt van de tegel waar (u, v) in valt, zoals ground rekent.
+				cx := c.Bounds.MinX + math.Floor((u-c.Bounds.MinX)/c.Tile+.5)*c.Tile
+				cz := c.Shore + math.Floor((v-c.Shore)/c.Tile+.5)*c.Tile
+				box(cx-c.Tile/2, cx+c.Tile/2, cz-c.Tile/2, cz+c.Tile/2, math.Inf(-1), h)
+			}
+		}
+	}
+	for _, s := range c.Solids {
+		box(s.X-s.HX, s.X+s.HX, s.Z-s.HZ, s.Z+s.HZ, s.Bottom, s.Top)
+	}
+	return best
+}
+
 func (c seaCoastLayout) peopleForRound(round int) []seaTarget {
 	if round == 1 {
 		return c.People
