@@ -13,7 +13,7 @@ import (
 func TestModulesKomenAanAlsJavaScript(t *testing.T) {
 	r := &room{sea: newSea(time.Now()), state: newFlight(4), clients: make(map[chan []byte]bool)}
 	h := r.handler()
-	for _, path := range []string{"/src/sea.mjs", "/src/sea-physics.mjs", "/src/demo.mjs", "/src/world.mjs", "/src/flight-safety.mjs"} {
+	for _, path := range []string{"/src/sea.mjs", "/src/sea-physics.mjs", "/src/coast.mjs", "/src/flight-safety.mjs"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK {

@@ -1,5 +1,8 @@
-// Spelmeters en spelgrenzen voor het virtuele golfbassin.
+// Spelmeters en spelgrenzen voor de wereld: zee, strand, bos en vuurtoren.
+import {COAST_BOUNDS,landUnderDrone,personFloor} from './coast.mjs';
 export const tile = 2, clearance = 1.2;
+/** Waar je mag vliegen: de hele zee en de kust erachter. */
+export const bounds = COAST_BOUNDS, ceiling = 26;
 export function wave(x,z,t) {
   const u=Math.round(x/tile)*tile, v=Math.round(z/tile)*tile;
   return Math.round((1.6*Math.sin(.11*u+.16*v-t*1.1)+.65*Math.sin(.24*u-.08*v-t*.7))*5)/5;
@@ -34,9 +37,14 @@ export function returnToDeck(p,dt,t) {
   return p.y===deck;
 }
 
+// Het hoogste wat onder de romp zit: golf, grond, boom, vuurtoren of iemands hoofd (plus marge).
+// p.near zegt wat het was, zodat de melding klopt.
 function seaFloorAtPilot(p,t){
   const tilt=.86*(Math.abs(Math.sin(p.pitch||0))+Math.abs(Math.sin(p.roll||0)));
-  return waterUnderDrone(p.x,p.z,t)+hullDepth+tilt;
+  const water=waterUnderDrone(p.x,p.z,t), land=landUnderDrone(p.x,p.z), person=personFloor(p.x,p.z,t,wave);
+  const top=Math.max(water,land,person);
+  p.near=top===person?'persoon':top===land?'land':'golf';
+  return top+hullDepth+tilt;
 }
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 function maintainClearance(p,requested,t){
@@ -58,7 +66,7 @@ export function advancePilot(p, input, dt, t) {
   p.vx=ease(p.vx,(side*cos+forward*sin)*7);
   p.vz=ease(p.vz,(forward*cos-side*sin)*7);
   p.vy=ease(p.vy,input.y*4);
-  p.x=clamp(p.x+p.vx*dt,-24,24);
-  p.z=clamp(p.z+p.vz*dt,-24,24);
-  maintainClearance(p,clamp(p.y+p.vy*dt,-4,18),t);
+  p.x=clamp(p.x+p.vx*dt,bounds.minX,bounds.maxX);
+  p.z=clamp(p.z+p.vz*dt,bounds.minZ,bounds.maxZ);
+  maintainClearance(p,clamp(p.y+p.vy*dt,-4,ceiling),t);
 }

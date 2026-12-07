@@ -1,4 +1,5 @@
 import {advancePilot,returnToDeck,wave,tile,clearance,waterUnderDrone,hullDepth} from './sea-physics.mjs';
+import {buildCoast,snapPhoto,PEOPLE} from './coast.mjs';
 const el=id=>document.getElementById(id);
 function launch(B){
   if(!B)throw Error('Babylon.js kon niet laden. Controleer je internetverbinding en herlaad.');
@@ -6,7 +7,7 @@ function launch(B){
   const scene=new B.Scene(engine);
   scene.clearColor=B.Color4.FromHexString('#b1d5d4ff');
   const camera=new B.ArcRotateCamera('Overzicht',-Math.PI/2-.48,1.04,59,new B.Vector3(0,0,0),scene);
-  camera.lowerRadiusLimit=25; camera.upperRadiusLimit=94;
+  camera.lowerRadiusLimit=25; camera.upperRadiusLimit=110;
   const light=new B.HemisphericLight('Daglicht',new B.Vector3(-.4,1,-.3),scene);
   light.intensity=1.15;
   function material(name,color){
@@ -41,16 +42,18 @@ function launch(B){
   const fleetMat=material('Zwerm','#c0d8c8');agent.material=fleetMat;
   const mark=box('Alarmlicht',.48,.3,.45,material('Lamp','#fff29a'));mark.parent=pilot;mark.position.y=.36;
   const pad=box('Drijvend dek',3,.5,3,material('Dek','#cfac72'));
-  let state='dek',t=0,p,matrices,agents=0,fault='';
+  // De kust hoort bij dezelfde wereld: strand, duinen, bos en vuurtoren aan de noordkant.
+  const coast=buildCoast(B,scene,{wave});
+  let state='dek',t=0,p,matrices,agents=0,fault='',rescued=new Set();
   const keys=new Set();
   function reset(){
     state='dek';t=0;keys.clear();p={x:0,z:0,y:.6,warning:false,gap:.6};
-    fault='';
+    fault='';rescued=new Set();
     agents=Number(el('size').value)-1;matrices=new Float32Array(agents*16);
     for(let i=0;i<agents;i++)identity(matrices,i,0,0,0);
     agent.thinInstanceSetBuffer('matrix',matrices,16,false);
     el('size').disabled=false;el('fly').disabled=false;
-    el('log').textContent='Start de vlucht en houd A ingedrukt om de golfbeveiliging te testen.';
+    el('log').textContent=`Start de vlucht. ${PEOPLE.length} mensen wachten op hulp: zoek de rode bakens en druk F voor een foto.`;
   }
   function halt(){
     if(state==='stil')return;
@@ -76,6 +79,10 @@ function launch(B){
   };
   el('again').onclick=el('size').onchange=()=>shared?order('reset'):reset();
   el('fly').onclick=()=>{if(state!=='dek')return;canvas.focus();if(shared){order('start');return;}state='vlucht';p.y=4;el('size').disabled=true;el('fly').disabled=true;};
+  function photo(){
+    if(state!=='vlucht')return;
+    el('log').textContent=snapPhoto(p,PEOPLE,t,wave,rescued).message;
+  }
   const bindings={z:'voor',s:'achter',q:'links',d:'rechts',e:'omhoog',a:'omlaag',
     arrowup:'pitch-voor',arrowdown:'pitch-achter',arrowleft:'draai-links',arrowright:'draai-rechts'};
   function flightInput(){
@@ -86,15 +93,18 @@ function launch(B){
     window.addEventListener(type,e=>{
       if(e.target.tagName==='SELECT'||(e.target.tagName==='BUTTON'&&e.code==='Space'))return;
       if(e.code==='Space'&&down){e.preventDefault();stop();return;}
+      if(e.code==='KeyF'){e.preventDefault();if(down&&!e.repeat)photo();return;}
       const key=bindings[e.key.toLowerCase()];if(key){e.preventDefault();if(down)keys.add(key);else keys.delete(key);}
     });
   }
   window.addEventListener('blur',()=>keys.clear());
+  const shutter=document.createElement('button');shutter.textContent='Foto';shutter.onclick=photo;
   for(const [key,text] of [['links','←'],['voor','↑'],['achter','↓'],['rechts','→'],['omhoog','Stijg'],['omlaag','Daal']]){
     const b=document.createElement('button');b.textContent=text;b.ariaLabel=key;el('pad').append(b);
     b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(key)};
     b.onlostpointercapture=()=>keys.delete(key);
   }
+  el('pad').append(shutter);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const daylight=B.Color4.FromHexString('#b1d5d4ff');
   const overcast=B.Color4.FromHexString('#738694ff');
@@ -151,6 +161,10 @@ function launch(B){
     scene.clearColor=fault==='regen'||fault==='wind'?overcast:daylight;
     if(state==='dek'){p.y=pad.position.y+.55;p.gap=p.y-wave(0,0,t);}
     pilot.position.set(p.x,p.y,p.z);
+    // Het overzicht schuift mee met je drone, zodat je ook het strand en het bos bereikt.
+    const follow=1-Math.exp(-2*dt);
+    camera.target.x+=(p.x-camera.target.x)*follow;camera.target.z+=(p.z-camera.target.z)*follow;
+    coast.update(t,rescued);
     pilot.rotation.set(p.pitch||0,p.yaw||0,p.roll||0);
     pilot.setEnabled(fault!=='telemetrie');
     mark.material.emissiveColor=p.warning?new B.Color3(1,.15,.01):new B.Color3(.15,.55,.3);
@@ -177,9 +191,11 @@ function launch(B){
     const labels={'verbinding weg':'Vlucht vergrendeld',stil:'Noodstop actief',dek:'Speler op het dek',
       terugkeer:(faults[fault]||'Storing')+' · terug naar het dek',geland:'Geland op het dek',
       onbekend:'Telemetrie weg · positie onbekend'};
-    const label=shared&&!online?'Geen verbinding':labels[state]||(warning?'Golf dichtbij · hoogtebeveiliging':'Vrije vlucht');
+    const near={land:'Obstakel dichtbij · hoogtebeveiliging',persoon:'Persoon onder je · afstand houden'}[p.near]||'Golf dichtbij · hoogtebeveiliging';
+    const label=shared&&!online?'Geen verbinding':labels[state]||(warning?near:'Vrije vlucht');
     if(el('alarm').textContent!==label)el('alarm').textContent=label;
-    el('meter').textContent=fault==='telemetrie'?'—':p.gap.toFixed(1).replace('.',',')+' m';
+    const meter=(fault==='telemetrie'?'—':p.gap.toFixed(1).replace('.',',')+' m')+` vrij · gered ${rescued.size}/${PEOPLE.length}`;
+    if(el('meter').textContent!==meter)el('meter').textContent=meter;
     scene.render();
   });
   window.addEventListener('resize',()=>engine.resize());

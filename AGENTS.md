@@ -4,11 +4,12 @@ Afspraken voor Lukas, Elias, Claude en ChatGPT bij het examenproject Getij.
 
 ## Project
 
-Getij simuleert een dronezwerm boven een voxelzee. Lukas werkt aan de Babylon-interface. Elias werkt aan hardware en DJI-compatibiliteit. Zet gedeelde updates op `dev`.
+Getij is één voxelwereld: zee, strand, bos en vuurtoren, met mensen om te redden door ze te fotograferen. Lukas werkt aan de Babylon-interface. Elias werkt aan hardware en DJI-compatibiliteit. Zet gedeelde updates op `dev`.
 
 - `ocean.html` en `src/sea.mjs` vormen de Babylon-demo. `src/sea-physics.mjs` berekent de golven en hoogtebeveiliging voor de solo-oefening.
+- `src/coast.mjs` is de kust van dezelfde wereld (noordkant, z ≥ 38): strand, duinen, bos, vuurtoren, de mensen en de fotoredding. Eén thin-instance-mesh voor alle vaste voxels. `sea-physics.mjs` gebruikt `landUnderDrone` en `personFloor` als extra vloer.
 - `main.go` serveert de pagina's. `sea_room.go` bewaart de gedeelde zeevlucht voor piloot en meekijkers.
-- `index.html` opent de zee-demo. `bos.html`, `src/demo.mjs` en `src/world.mjs` vormen de 2D-vluchtleidingskaart met zoekwedstrijd.
+- `index.html` en het oude `bos.html` sturen door naar `ocean.html`. De aparte 2D-kaart is weg: het bos ligt nu aan de kust. De Go-routes `/api/room` en `/api/events` van die kaart bestaan nog; ze kunnen weg wanneer de gedeelde zee de kust kent.
 - `internal/telemetry/`, `drone_status.go` en `cmd/dronebench/` lezen meetgegevens voor de hardwareproef. [API en compatibiliteit](docs/hardware.md)
 - **Echte toestellen besturen:**
   - `internal/safety/` is de Go-versie van `src/flight-safety.mjs`, met dezelfde testgevallen.
