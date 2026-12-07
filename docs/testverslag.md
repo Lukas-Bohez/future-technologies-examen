@@ -20,5 +20,7 @@
 - **Botsingen bij het landen.** Met 1.000 drones botsten er eerst 7 tot 11 bij het landen. Elke drone landt nu op zijn eigen plek en wacht met stijgen of zakken als er iemand door zijn kolom vliegt.
 - **De mast.** Een drone vloog door de dunne mast van de zeilboot, omdat de controle die tussen twee metingen oversloeg. Obstakels worden nu langs de hele baan gecontroleerd.
 - **Wachtende DJI-aanvragen.** Een DJI-aanvraag bleef 10 s wachten nadat de telefoon had opgehangen. Ze stopt nu meteen en de commando's blijven in de wachtrij.
+- **Lege pagina's via Go op Windows.** Op een Windows-laptop bleven de zee, de kaart en de Hardwaretafel leeg zolang Go ze serveerde. Het Windows-register gaf `.mjs` als `text/plain` door, en de browser weigerde de modules. De types liggen nu vast in `mime_types.go`, met een test. Daarna werkte de Hardwaretafel met de DJI-brug en de gesimuleerde telefoon: verbinden, grondtest en noodstop kwamen aan.
+- **Server weg tijdens een DJI-vlucht.** Het herstarten van de server leverde een echte proef op: de referentie-app vergrendelde de besturing na 2 s en landde zelf.
 
 De eerste vlucht op een fysiek toestel, de modelgebonden overname via de zender en een klasproef met twee fysieke laptops wachten op apparatuur en locatie. Noteer voor de tafelproef toestel, zender, firmware en gemeten status. [Opstelling en compatibiliteit](hardware.md)
