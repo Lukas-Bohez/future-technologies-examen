@@ -44,8 +44,9 @@ var failsafeNamen = [...]string{"geen", "stilhangen", "terugkeren", "landen", "m
 func (f Failsafe) String() string { return failsafeNamen[f] }
 
 // Grenzen voor de vrije hoogte, in spelmeter tussen romp en hoogste watertegel.
-// Spelparameters uit src/sea-physics.mjs: de begrenzer houdt 1,2 vrij en de
-// demo waarschuwt onder 1,2 + 0,65.
+// Spelparameters uit src/zee-grenzen.json, dezelfde als in de browser en de
+// server (grenzen_test.go bewaakt dat): de begrenzer houdt 1,2 vrij en het
+// scherm waarschuwt onder 1,85.
 // Golfzone vergelijkt met de vrije hoogte boven de hoogst mogelijke golf: onder
 // 1,2 kan zo'n golf de begrenzer raken.
 type Grenzen struct {
@@ -61,6 +62,11 @@ const (
 	// Verbinding met de brug: na 1 s stilhangen, na 3 s terugkeren (RULES in src/sim/specs.ts).
 	LinkStil  = time.Second
 	LinkTerug = 3 * time.Second
+	// Een voorspelling ouder dan dit telt niet meer (de brug stuurt elke 100 ms).
+	KamMaxOud = 500 * time.Millisecond
+	// In de lucht en na zoveel tijd sinds het opstarten nog niet gekalibreerd:
+	// geen kantel- of schokbeveiliging, dus landen.
+	KalibratieMax = 5 * time.Second
 
 	// Spelparameters voor de module zelf, geen fabrieksgegevens.
 	KantelMargeGr  = 10.0                   // boven de max. kanteling van het profiel
@@ -94,6 +100,9 @@ type Wacht struct {
 	// seconden tot die top, en vrije hoogte boven de hoogst mogelijke golf.
 	voorspeld, totKam, kam  float64
 	kamGeldig               bool
+	kamTijd                 time.Duration
+	vorigeRuw               [14]byte // bevroren sensor herkennen
+	zelfdeRuw               int
 	niveau                  Niveau
 	niveauSinds             time.Duration
 	piepStart, volgendePiep time.Duration // ritme van de parkeersensor
@@ -141,6 +150,19 @@ func (w *Wacht) KantelingGr() float64 { return w.kanteling }
 func (w *Wacht) vliegt() bool { return w.modus == "vlucht" }
 
 func (w *Wacht) melding(s string) { w.uit = append(w.uit, s) }
+
+// leesbaar houdt enkel gewone ASCII-tekens over, hoogstens 64. Zo kan rommel
+// op de lijn geen stuurteken of regeleinde terugsturen, en dus geen valse
+// regel (bv. STATUS ... failsafe=geen) in het protocol smokkelen.
+func leesbaar(s string) string {
+	b := make([]byte, 0, min(len(s), 64))
+	for i := 0; i < len(s) && len(b) < 64; i++ {
+		if c := s[i]; c >= ' ' && c <= '~' {
+			b = append(b, c)
+		}
+	}
+	return string(b)
+}
 
 // verhoog is de enige plek waar de failsafe verandert, en enkel naar strenger.
 func (w *Wacht) verhoog(f Failsafe, reden string) {
@@ -291,7 +313,7 @@ func (w *Wacht) Regel(nu time.Duration, regel string) {
 			ok = false
 			break
 		}
-		w.voorspeld, w.totKam, w.kam, w.kamGeldig = g[0], g[1], g[2], true
+		w.voorspeld, w.totKam, w.kam, w.kamGeldig, w.kamTijd = g[0], g[1], g[2], true, nu
 	case "MODUS":
 		if len(velden) != 2 {
 			ok = false
@@ -372,7 +394,7 @@ func (w *Wacht) Regel(nu time.Duration, regel string) {
 		ok = false
 	}
 	if !ok {
-		w.melding("LOG geweigerd: " + regel)
+		w.melding("LOG geweigerd: " + leesbaar(regel))
 		return
 	}
 	w.brugGezien, w.laatsteBrug = true, nu
@@ -408,6 +430,12 @@ func (w *Wacht) Stap(nu time.Duration) Uitvoer {
 		case stil >= LinkStil:
 			w.verhoog(Stilhangen, "verbinding")
 		}
+	}
+	if w.vliegt() && !w.houding.Klaar && nu >= KalibratieMax {
+		w.verhoog(Landen, "kalibratie")
+	}
+	if w.kamGeldig && nu-w.kamTijd > KamMaxOud {
+		w.kamGeldig = false
 	}
 	if w.brugWasOK && nu-w.laatsteBrug >= LinkStil {
 		w.brugWasOK = false

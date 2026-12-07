@@ -159,6 +159,7 @@ function launch(B) {
   const pad=box('Drijvend dek',3,.5,3,deckMaterial);
 
   let state='dek', fault='', stopReason='', t=0, p, matrices, agents=0, ownSlot=-1, ownHomeX=0, ownHomeZ=0;
+  let networkMode='Solo';
   let routes=[], walkers=beachVisitors(), visitors=buildVisitors(B,scene,walkers), lastWorldUpdate=0;
   const civilianScale=.29;
   let gateIndex=-1,gatePattern=0;
@@ -425,7 +426,7 @@ function launch(B) {
       rescued=f.Rescued;
       showFound(f.Found);
     }
-    el('multiplayer').textContent=(f.Peers.length+Number(ownSlot!==-1))+' / 8 piloten';
+    el('multiplayer').textContent=networkMode+' · '+(f.Peers.length+Number(ownSlot!==-1))+' / 8 piloten';
   }
   async function synchronize(){
     const cmd=sending=pending;
@@ -450,6 +451,7 @@ function launch(B) {
       if(!res.ok&&res.status!==409)throw Error();
       const f=await res.json();
       if(!Array.isArray(f.Peers))throw Error();
+      networkMode=res.headers.get('X-Getij-Network')||'Solo';
       shared=online=true;
       connecting=false;
       receive(f);

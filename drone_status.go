@@ -35,10 +35,10 @@ func watchDrone(conn *net.UDPConn, peer netip.Addr, timeout time.Duration) *dron
 	}
 	go func() {
 		defer conn.Close()
-		if err := telemetry.Monitor(conn, peer, timeout, status.store); err != nil {
-			status.store(telemetry.Measurement{Status: "onbekend", Reason: "UDP-ontvanger gestopt"})
-			log.Printf("Tello State: %v", err)
-		}
+		// Monitor loopt tot er een fout is, en geeft die dan altijd terug.
+		err := telemetry.Monitor(conn, peer, timeout, status.store)
+		status.store(telemetry.Measurement{Status: "onbekend", Reason: "UDP-ontvanger gestopt"})
+		log.Printf("Tello State: %v", err)
 	}()
 	return status
 }

@@ -22,8 +22,8 @@ import "time"
 //	gevaar       oranjerood flikkerend 10 Hz, piep elke 0,26 tot 0,14 s
 //	begrensd     rood/wit stroboscoop 16 Hz, aanhoudende toon
 //	te schuin    paars flikkerend, 2,2 kHz
-//	stilhangen   blauw knipperend 2 Hz, tsjilp elke seconde
-//	terugkeren   blauw/wit wisselend 3 Hz, dubbele piep
+//	stilhangen   blauw knipperend 2 Hz, korte toon 1,9 kHz elke seconde
+//	terugkeren   blauw/wit wisselend 3 Hz, dubbele piep 2,3 kHz
 //	landen       rood knipperend 1 Hz, lage toon 800 Hz
 //	motoren_uit  rood/blauw stroboscoop 20 Hz, 3 s doorlopend, daarna elke 2 s
 func (w *Wacht) patroon(nu time.Duration) Uitvoer {
@@ -71,12 +71,12 @@ func (w *Wacht) ritme(nu time.Duration) Uitvoer {
 		if aan(333, 166) {
 			u = kleur(255, 255, 255)
 		}
-		return met(u, 1500, ms%1500 < 100 || (ms%1500 >= 200 && ms%1500 < 300))
+		return met(u, 2300, ms%1500 < 100 || (ms%1500 >= 200 && ms%1500 < 300))
 	case w.failsafe == Stilhangen:
 		if !aan(500, 250) {
 			return uit
 		}
-		return met(kleur(0, 0, 255), 1500, aan(1000, 60))
+		return met(kleur(0, 0, 255), 1900, aan(1000, 80))
 	case !w.houding.Klaar:
 		// Kalibreren: zwak wit, hou de module stil.
 		return kleur(40, 40, 40)

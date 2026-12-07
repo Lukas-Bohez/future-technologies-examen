@@ -1,5 +1,7 @@
 package golfwacht
 
+import "time"
+
 // Registers en schalen uit de MPU-6000/6050 Register Map (InvenSense RM-MPU-6000A, rev. 4.2).
 const (
 	MPUAdres      = 0x68
@@ -39,4 +41,29 @@ func DecodeerMPU6050(b []byte) Meting {
 	// boven de lucht rond het toestel.
 	m.TempC = woord(6)/340 + 36.53
 	return m
+}
+
+// BevrorenNa: zoveel keer na elkaar exact dezelfde 14 bytes = de sensor meet
+// niet meer (0,5 s bij de lus van 10 ms). Een werkende MPU6050 ruist altijd:
+// bij ±8 g is dat enkele LSB per lezing, en elke lezing is een nieuw sample
+// (200 Hz, zie MPUStart).
+const BevrorenNa = 50
+
+// IMURuw verwerkt de 14 ruwe bytes van de MPU6050. Antwoordt de sensor nog
+// op I²C maar meet hij niet meer (na een spanningsdip staat hij in slaap en
+// geeft hij nullen of een oude waarde), dan is dat een IMU-fout.
+func (w *Wacht) IMURuw(nu time.Duration, ruw []byte, dt float64) {
+	if len(ruw) != len(w.vorigeRuw) {
+		w.IMUFout(nu)
+		return
+	}
+	if [14]byte(ruw) == w.vorigeRuw {
+		if w.zelfdeRuw++; w.zelfdeRuw >= BevrorenNa {
+			w.IMUFout(nu)
+			return
+		}
+	} else {
+		w.vorigeRuw, w.zelfdeRuw = [14]byte(ruw), 0
+	}
+	w.IMU(nu, DecodeerMPU6050(ruw), dt)
 }

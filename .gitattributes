@@ -1,0 +1,10 @@
+# Eén soort regeleinde voor iedereen, ook op Windows: LF. Zo meldt gofmt geen
+# valse fouten en toont een diff enkel echte wijzigingen.
+* text=auto eol=lf
+
+# Binaire bestanden nooit omzetten.
+*.webm binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.bin binary

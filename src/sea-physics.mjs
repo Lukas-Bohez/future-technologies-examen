@@ -3,7 +3,8 @@ import {weatherStrength} from './sea-weather.mjs';
 import {cockpitScore} from './sea-camera.mjs';
 
 // Spelmeters en spelgrenzen voor het virtuele golfbassin.
-export const tile = 2, clearance = 1.2;
+// De grenzen voor vrije hoogte komen uit src/zee-grenzen.json (zie zee-grenzen.test.mjs).
+export const tile = 2, clearance = 1.2, warningClearance = 1.85;
 export function wave(x,z,t,weather) {
   const u=Math.round(x/tile)*tile, v=Math.round(z/tile)*tile;
   const strength=weather?weatherStrength(weather,t):0;
@@ -62,7 +63,7 @@ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 function maintainClearance(p,requested,t,people,waveAt){
   const floor=seaFloorAtPilot(p,t,people,waveAt);
   p.intervening=requested<floor+clearance;
-  p.warning=requested-floor<clearance+.65;
+  p.warning=requested-floor<warningClearance;
   p.y=Math.max(requested,floor+clearance);
   p.gap=p.y-floor;
 }

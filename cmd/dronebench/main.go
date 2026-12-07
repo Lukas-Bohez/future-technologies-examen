@@ -47,7 +47,6 @@ func main() {
 	}
 	defer conn.Close()
 	log.Printf("Ontvangt Tello State op %s van %s", conn.LocalAddr(), peer)
-	if err := telemetry.Monitor(conn, peer, 2*time.Second, func(m telemetry.Measurement) error { return out.Encode(m) }); err != nil {
-		log.Fatal(err)
-	}
+	// Monitor loopt tot er een fout is, en geeft die dan altijd terug.
+	log.Fatal(telemetry.Monitor(conn, peer, 2*time.Second, func(m telemetry.Measurement) error { return out.Encode(m) }))
 }

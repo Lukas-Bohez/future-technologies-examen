@@ -35,8 +35,8 @@ Boven de golven werkt de buzzer als de parkeersensor van een auto: één toon, d
 | Gevaar: binnen 1 s minder dan 1,45 m vrij | oranjerood, 10 Hz | piep elke 0,26 tot 0,14 s |
 | Begrensd: de begrenzer houdt tegen (< 1,25 m) | rood/wit, 16 Hz | aanhoudende toon |
 | Te schuin | paars flikkerend | 2,2 kHz |
-| Failsafe stilhangen | blauw, 2 Hz | tsjilp per seconde |
-| Failsafe terugkeren | blauw/wit | dubbele piep |
+| Failsafe stilhangen | blauw, 2 Hz | korte toon 1,9 kHz per seconde |
+| Failsafe terugkeren | blauw/wit | dubbele piep 2,3 kHz |
 | Failsafe landen | rood, 1 Hz | lage toon 800 Hz |
 | Failsafe motoren uit | rood/blauw, 20 Hz | 3,5 kHz, 3 s doorlopend, daarna elke 2 s |
 
@@ -176,7 +176,42 @@ go run ./brug -proef              # zonder server: proefvlucht van 30 s langs el
 go run ./brug -toontest           # welke toon klinkt het luidst op jouw buzzer?
 ```
 
-De gedeelde zee heeft tot 8 piloten. De brug bewaakt de piloot die vliegt, met het laagste dek. Een noodstop van de module of van een scherm zet de hele zee stil, en elk scherm toont waarom.
+De gedeelde zee heeft tot 8 piloten. De brug bewaakt de piloot die vliegt, met het laagste dek. Een noodstop van de module of van een scherm zet de hele zee stil, en elk scherm toont waarom. Valt de module weg terwijl de piloot vliegt (USB-kabel los, of 2 s geen STATUS omdat ze vastliep), dan zet de brug de zee ook stil.
+
+## Testen
+
+```bash
+go test ./...                                              # alle tests, ook de storingen hieronder
+go test -run=^$ -fuzz=FuzzWacht -fuzztime=60s ./golfwacht  # willekeurige rommel, 1 minuut
+```
+
+De tests dekken niet alleen het gewone verloop. [golfwacht/storing_test.go](golfwacht/storing_test.go) en de brugtests testen wat er misgaat:
+
+- een bevroren of uitgevallen bewegingssensor;
+- een herstart in de lucht zonder kalibratie;
+- een verouderde voorspelling, een haperende lus en een kort contact op de knop;
+- een server die rommel, een foutcode of niets terugstuurt;
+- rommel op de seriële lijn.
+
+`FuzzWacht` stuurt miljoenen willekeurige reeksen en controleert na elke stap de veiligheidsregels: een failsafe wordt nooit milder zonder RESET, 3 s zonder brug in de lucht is altijd terugkeren, enzovoort.
+
+### Zelf testen op de module
+
+Start server en brug, vlieg in de zee-demo, en lok telkens één storing uit. Daarna **Nieuwe oefening**.
+
+| Doe dit | Je moet zien en horen |
+|---|---|
+| Druk op de knop | dalende toon, rood 1 Hz; de zee staat stil met "knop op de module" |
+| Stop de brug (Ctrl+C) | na 1 s blauw knipperend en een korte toon 1,9 kHz (stilhangen), na 3 s blauw/wit en een dubbele piep 2,3 kHz (terugkeren) |
+| Stop de server | hetzelfde als hierboven |
+| Trek de USB-kabel van de module uit | de brug zet de zee stil met "golfwacht-module losgekoppeld (USB)" en stopt; vliegen zonder golfwacht mag niet |
+| Trek de SDA-draad van de MPU6050 los | landen; de zee staat stil met "bewegingssensor antwoordt niet" |
+| Hou de module schuiner dan 45° (Mini 4 Pro: 35° + 10° marge), 0,5 s lang | landen, "module te schuin" |
+| Leg de module ondersteboven | motoren uit, rood/blauw stroboscoop |
+| Tik hard op de tafel naast de module | motoren uit, "schok groter dan 4 g" |
+| Hou de knop ingedrukt terwijl je de USB-kabel insteekt | de knop doet niets tot je hem loslaat |
+| Beweeg de module terwijl ze opstart | zwak wit tot ze stil ligt; daarna de kalibratietoon |
+| Herstart de server terwijl de zee stilstaat | de brug merkt de herstart en heft de oude noodstop op |
 
 ## Serieel protocol (115200 baud, één regel per bericht)
 

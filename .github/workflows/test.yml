@@ -29,6 +29,13 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Opmaak van de Go-code (gofmt)
+        run: |
+          slecht=$(git ls-files '*.go' | xargs gofmt -l)
+          if [ -n "$slecht" ]; then
+            echo "Niet opgemaakt, draai gofmt -w op:"; echo "$slecht"; exit 1
+          fi
+
       - name: Browser- en simulatielogica (npm test)
         run: npm test
 
