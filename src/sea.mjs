@@ -15,6 +15,7 @@ import {flightVoice} from './sea-voice.mjs';
 import {buildHazards} from './hazards-view.mjs';
 import {advanceMoon,crossMoonGate,EARTH_GATE,MOON_GATE,MOON_OFFSET,MOON_RANGE,moonBlocked,nearMoonGate} from './moon.mjs';
 import {buildMoonView,buildPropulsion} from './moon-view.mjs';
+import {advanceTraining,TRAINING_ROUTES} from './sea-training.mjs';
 
 const el = id => document.getElementById(id);
 const commonKeys = {
@@ -170,6 +171,20 @@ function launch(B) {
   scout.scaling.setAll(.28);
   scout.setEnabled(false);
   const gateNext=material('Volgende ring','#ffcb63','#a56023');
+  const trainingMarker=material('Reddingsparcours','#ddd1ff','#945fc1');
+  const trainingGate=B.MeshBuilder.CreateTorus('Oefenring',{diameter:2,thickness:.105,tessellation:24},scene);
+  trainingGate.material=trainingMarker;
+  trainingGate.setEnabled(false);
+  const trainingPerson=new B.TransformNode('Persoon in nood',scene);
+  const suit=material('Zichtbaar reddingsdoel','#e87e50','#612c14');
+  const helmet=material('Hoofd reddingsdoel','#fcebd3','#806448');
+  for(const part of [
+    box('Reddingsdoel hoofd',.37,.38,.35,helmet,0,.19,0),
+    box('Reddingsdoel romp',.55,.63,.36,suit,0,-.32,0),
+    box('Reddingsdoel benen',.42,.51,.28,helmet,0,-.84,0),
+    box('Reddingsdoel baken',.24,.24,.24,trainingMarker,0,.84,0)
+  ])part.parent=trainingPerson;
+  trainingPerson.setEnabled(false);
   const gates=Array.from({length:ACTIVE_OBJECTIVES},(_,i)=>{
     const mesh=B.MeshBuilder.CreateTorus('Ring '+(i+1),{diameter:4.2,thickness:.16,tessellation:28},scene);
     mesh.rotation.x=Math.PI/2;
@@ -404,6 +419,7 @@ function launch(B) {
   function order(action,target,exposure,targetSerial){
     if(pending?.action==='stop')return;
     pending={action,n:Number(el('size').value),revision,fault:el('sea-fault').value,target,targetSerial,round,aspect:aspect(),exposure};
+    if(action==='training')pending.training=el('training-type').value;
     if(action==='reset')el('fly').disabled=true;
   }
   function stop(){if(shared)order('stop');else halt();}
@@ -516,9 +532,12 @@ function launch(B) {
       ||pending?.action==='search'||sending?.action==='search';
   }
   function photoTarget(){
-    if(p.realm==='maan')return null;
     let subject, best=Infinity;
     const frameAspect=aspect();
+    const training=p.training, route=TRAINING_ROUTES[training?.Kind];
+    if(route&&route.realm===p.realm&&!training.Complete&&training.Passed===route.gates.length&&
+       Number.isFinite(cockpitScore(p,route.rescue,frameAspect,t,waveAt)))return {training:route.rescue};
+    if(p.realm==='maan')return null;
     if(search&&!search.Found){
       const score=cockpitScore(p,{x:search.X,y:search.Y,z:search.Z},frameAspect,t,waveAt);
       if(score<best){best=score;subject={bottle:true};}
@@ -531,11 +550,17 @@ function launch(B) {
     return subject;
   }
   function photograph(){
-    if(state!=='vlucht'||p.realm==='maan')return;
+    if(state!=='vlucht')return;
     if(overview){say('Wissel naar je dronecamera om een foto te maken.');return;}
     const target=photoTarget();
     if(!target){say('Breng een doel binnen '+PHOTO_RANGE+' m in het cockpitbeeld. Druk op C om het kader te zien.');return;}
     const exposure=takeExposure();
+    if(target.training){
+      if(shared){order('training-photo',undefined,exposure);return;}
+      p.training.Complete=true;
+      finishTraining(target.training,exposure);
+      return;
+    }
     if(target.bottle){
       if(shared){order('bottle',undefined,exposure);return;}
       search.Found=true;search.Scouting=false;
@@ -555,6 +580,12 @@ function launch(B) {
   el('fly').onclick=start;
   el('relocate-radio').onclick=relocateRadio;
   el('portal').onclick=useMoonGate;
+  el('training-start').onclick=()=>{
+    if(state!=='vlucht')return;
+    if(shared)order('training');
+    else p.training={Kind:el('training-type').value,Passed:0,Complete:false};
+    canvas.focus({preventScroll:true});
+  };
   el('golfwacht').onchange=()=>{if(shared)order('golfwacht',Number(el('golfwacht').value));};
   el('laptop-piep').onchange=startAudio;
   // Browsers spelen pas geluid na een klik of toets: elke klik of toets in het spel zet het aan,
@@ -669,7 +700,7 @@ function launch(B) {
     if(stopReason)say('Noodstop: '+stopReason+'. Start een nieuwe oefening om opnieuw te vliegen.');
     p={x:f.X,y:f.Y,z:f.Z,gap:f.Gap,realm,warning:f.Warning,intervening:f.Intervening,alertIn:f.AlertIn,
       ring:f.Ring,course:f.Course,pattern:f.Pattern,assisted:f.Assisted,radioLimit:f.RadioLimit,trafficLimit:f.TrafficLimit,
-      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vy:f.VY||0,vz:f.VZ,dodging:f.Ontwijkt||'',nabij:f.Nabij,radios};
+      pitch:f.Pitch,roll:f.Roll,yaw:f.Yaw,vx:f.VX,vy:f.VY||0,vz:f.VZ,dodging:f.Ontwijkt||'',nabij:f.Nabij,radios,training:f.Training};
     el('size').value=String(f.N);
     latestPeers.splice(0,latestPeers.length,...f.Peers);
     swarm(f.N);
@@ -734,6 +765,9 @@ function launch(B) {
         finishSearch(cmd.exposure);
       }else if(cmd?.action==='search'&&res.ok){
         say('Zoek de groene fles tussen strand en duinen. De verkenner vliegt de kust af.');
+      }else if(cmd?.action==='training-photo'&&res.ok){
+        const route=TRAINING_ROUTES[p.training?.Kind];
+        if(route)finishTraining(route.rescue,cmd.exposure);
       }else if(cmd?.action==='portal'&&res.ok){
         afterPortal();
       }else if(cmd?.action==='portal'&&res.status===409&&!stopReason){
@@ -761,6 +795,38 @@ function launch(B) {
       if(shared)setTimeout(synchronize,30);
       else if(connecting)setTimeout(synchronize,300);
     }
+  }
+
+  function finishTraining(target,exposure){
+    capture(target.name,'Reddingsmissie voltooid. De persoon is gelokaliseerd en het team is verwittigd.',exposure);
+  }
+  function showTraining(){
+    const training=p.training, route=TRAINING_ROUTES[training?.Kind];
+    const active=route&&!training.Complete;
+    const inZone=active&&p.realm===route.realm;
+    const gate=inZone&&route.gates[training.Passed];
+    const person=inZone&&!gate?route.rescue:null;
+    const offset=p.realm==='maan'?MOON_OFFSET:0;
+    trainingGate.setEnabled(Boolean(gate));
+    if(gate){
+      trainingGate.position.set(offset+gate.x,gate.y,gate.z);
+      trainingGate.rotation.set(Math.PI/2,gate.yaw||0,0);
+      trainingGate.scaling.setAll(gate.radius);
+    }
+    trainingPerson.setEnabled(Boolean(person));
+    if(person)trainingPerson.position.set(person.x+offset,person.y,person.z);
+    const range=target=>Math.round(Math.hypot(target.x-p.x,target.y-p.y,target.z-p.z))+' m';
+    const status=!route?(state==='vlucht'?'Kies een oefenmissie.':'Start een vlucht om te oefenen.'):
+      training.Complete?'Missie voltooid · '+training.Passed+'/'+route.gates.length+' doorgangen en reddingsfoto':
+      !inZone?(route.realm?route.approach:'Keer via de kustpoort terug naar het bospad.'):
+      gate?('Volgende paarse doorgang '+(training.Passed+1)+'/'+route.gates.length+' · '+range(gate)+(route.realm?' · daal af in de grot':' · volg het bospad')):
+      person.name+' · '+range(person)+' · richt je cockpitcamera en druk op F.';
+    if(el('training-status').textContent!==status)el('training-status').textContent=status;
+    const button=el('training-start');
+    button.disabled=state!=='vlucht'||(shared&&!online)||pending?.action==='training'||sending?.action==='training';
+    const label=active?'Herstart oefenmissie':'Start oefenmissie';
+    if(button.textContent!==label)button.textContent=label;
+    return Boolean(person);
   }
 
   function updatePeers(blend) {
@@ -886,10 +952,13 @@ function launch(B) {
     const badWeather=!moon&&weatherActive(weather,t), strength=moon?0:weatherStrength(weather,t);
     if(!shared&&moon&&(state==='vlucht'||state==='terugkeer')){
       const landing=state==='terugkeer';
+      const previous={x:p.x,y:p.y,z:p.z};
       if(advanceMoon(p,landing?{x:0,y:0,z:0,yaw:0}:flightInput(),dt,landing))state='geland';
+      if(!landing)advanceTraining(p.training,previous,p);
     }else if(!shared&&state==='vlucht'){
       const previous={x:p.x,y:p.y,z:p.z};
       advancePilot(p,flightInput(),dt,t,targets,agents<=12?routes:[],waveAt);
+      advanceTraining(p.training,previous,p);
       for(let index=0;index<objectiveRings.length;index++){
         const ring=objectiveRings[index];
         if(!crossedRing(ring,previous,p))continue;
@@ -973,6 +1042,7 @@ function launch(B) {
     laptopBeep();
     if(!moon)updateWorld();
     updateSearch(dt);
+    const trainingPhoto=showTraining();
     const ready=showCockpit&&state==='vlucht'&&Boolean(photoTarget());
     el('alarm').classList.toggle('warn',warning);
     const causes={regen:'Regen',wind:'Windstoot',batterij:'Lage batterij',verbinding:'Verbinding weg'};
@@ -1014,7 +1084,7 @@ function launch(B) {
     el('size').disabled=shared?!canReset:state!=='dek';
     el('again').disabled=shared&&!canReset;
     el('trigger-fault').disabled=state!=='vlucht'||(shared&&!online);
-    el('photo').disabled=moon||el('trigger-fault').disabled||overview;
+    el('photo').disabled=(moon&&!trainingPhoto)||el('trigger-fault').disabled||overview;
     scene.render();
     if(!started){started=true;el('sea-loading').hidden=true;el('sea-hud').hidden=false;}
   }

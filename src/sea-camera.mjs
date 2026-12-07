@@ -1,4 +1,5 @@
 import {coastHeight,FLIGHT_SOLIDS} from './coast.mjs';
+import {moonBlocked} from './moon.mjs';
 
 export const COCKPIT_FOV=.94;
 export const COCKPIT_FAR=160;
@@ -25,6 +26,10 @@ export function cockpitScore(p,target,aspect,t,waveAt){
   for(let offset=.45;offset<distance-.3;offset+=.45){
     const fraction=offset/distance;
     const x=eye.x+dx*fraction,y=eye.y+dy*fraction,z=eye.z+dz*fraction;
+    if(p.realm==='maan'){
+      if(moonBlocked(x,y,z))return Infinity;
+      continue;
+    }
     const ground=coastHeight(x,z);
     if(y<=(Number.isFinite(ground)?ground:waveAt(x,z,t)))return Infinity;
     if(z>35&&FLIGHT_SOLIDS.some(s=>Math.abs(x-s.x)<=s.hx&&Math.abs(z-s.z)<=s.hz&&y>=s.bottom&&y<=s.top))return Infinity;

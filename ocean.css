@@ -17,3 +17,4 @@ main:fullscreen #log{position:fixed;left:50%;bottom:66px;transform:translateX(-5
 main:fullscreen #log:empty{display:none}
 main:fullscreen #photo-preview:not([hidden]){position:fixed;right:12px;bottom:12px;z-index:5;width:240px;margin:0;padding:6px;border-radius:6px;color:#f5fbef;background:#092e3fcc}
 main:fullscreen #photo-image{width:100%}
+.training{margin:0 0 12px}.training span{font-size:.9rem}

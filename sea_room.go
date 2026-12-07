@@ -48,6 +48,7 @@ type seaPose struct {
 
 type seaPlayer struct {
 	seaPose
+	Training     seaTraining
 	Slot         int
 	Ring         int
 	Course       int
@@ -84,6 +85,7 @@ type seaState struct {
 
 type seaCommand struct {
 	Action, Client string
+	Training       string
 	Fault, Reden   string
 	Target, Round  int
 	TargetSerial   uint32
@@ -474,6 +476,9 @@ func (s *seaRoom) advance(now time.Time) {
 					break
 				}
 			}
+			if pilot.Mode == "vlucht" && !pilot.TrafficLimit {
+				pilot.Training.advance(previous, pilot.seaPose)
+			}
 			if pilot.Mode == "vlucht" && pilot.Realm != moonRealm && !pilot.TrafficLimit {
 				for _, objective := range s.rings {
 					if objective.crossed(previous, pilot.seaPose) {
@@ -635,6 +640,13 @@ func (s *seaRoom) apply(c seaCommand, now time.Time) bool {
 		}
 	case "portal":
 		return s.crossMoonGate(pilot)
+	case "training":
+		if _, ok := trainingRoutes[c.Training]; !ok {
+			return false
+		}
+		pilot.Training = seaTraining{Kind: c.Training}
+	case "training-photo":
+		return pilot.Training.photograph(pilot.seaPose, c.Aspect, s.t, s.weather)
 	case "relocate":
 		// Elk van de twee dekkingsgebieden omvat het eigen landingsdek.
 		if pilot.Realm == moonRealm || math.Hypot(pilot.X-pilot.HomeX, pilot.Z-pilot.HomeZ) > seaCoast.Radio.Range {

@@ -31,6 +31,8 @@ De noodstop zet de waterboei en landzender van de piloot die hem activeert terug
 
 Vlieg vanaf het dek rechtdoor naar de blauwe ring aan de kust en druk op **G** zodra de **Maanpoort** actief is. Op de maan schakelt je drone van draaiende rotors over op stuwmotoren. Vlieg naar de blauwe bakens en daal af in de lavatunnel. Halverwege gaat rechts een zijgrot naar een verticale schacht. De kustpoort brengt je terug naar zee. Bij een batterijstoring landt de drone op de maan op zijn huidige locatie. De stuwmotoren en hoogtebeveiliging zijn spelmodellen.
 
+Kies tijdens een vlucht **Bosparcours** of **Maanredding** en start de oefenmissie. Vlieg in volgorde door de paarse ringen. Daarna wordt de wandelaar of astronaut zichtbaar. Richt het cockpitbeeld op de persoon, vlieg tot binnen 18 spelmeter en druk op **F** om de missie af te ronden. Elke speler heeft zijn eigen voortgang.
+
 Vlieg van beide kanten door het midden van een gele hoepel. Na elke geldige passage verschijnt een nieuwe hoepel op een andere plek. In multiplayer delen de spelers de teller. De vlieghulp remt voor stammen, wanden en plafonds. In de grot kun je onder het dak door.
 
 Met **Start fleszoektocht** stuur je tijdens de vlucht een verkenner langs de kust. Zoek ondertussen zelf naar de groene fles. De verkenner meldt een sector zodra de fles binnen zijn gesimuleerde camerakader blijft en vrij zichtbaar is. Bij slecht weer vliegt hij terug. Breng de fles binnen 18 spelmeter in je eigen cockpitbeeld en druk op **F**. In multiplayer delen de spelers dezelfde zoekopdracht. Na een geslaagde foto kun je opnieuw zoeken op een andere plek.

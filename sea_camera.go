@@ -30,6 +30,12 @@ func cockpitCanFrame(p seaPose, x, y, z, aspect, t float64, weather seaWeather) 
 	for offset := .45; offset < distance-.3; offset += .45 {
 		fraction := offset / distance
 		x, y, z := eyeX+dx*fraction, eyeY+dy*fraction, eyeZ+dz*fraction
+		if p.Realm == moonRealm {
+			if moonBlocked(x, y, z) {
+				return false
+			}
+			continue
+		}
 		ground := seaCoast.ground(x, z)
 		if math.IsInf(ground, -1) {
 			ground = weather.wave(x, z, t)
