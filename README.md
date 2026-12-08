@@ -31,6 +31,8 @@ De kust loopt door naar nieuwe gebieden met terrein en obstakels. Elke speler he
 
 Vlieg vanaf het dek rechtdoor naar de blauwe ring aan de kust en druk op **G** zodra de **Maanpoort** actief is. Op de maan schakelt je drone van draaiende rotors over op stuwmotoren. Vlieg naar de blauwe bakens en daal af in de lavatunnel. Halverwege gaat rechts een zijgrot naar een verticale schacht. De kustpoort brengt je terug naar zee. Bij een batterijstoring landt de drone op de maan op zijn huidige locatie. De stuwmotoren en hoogtebeveiliging zijn spelmodellen.
 
+Vlak naast de Maanpoort hangt de oranje **Museumpoort**. Druk er op **G** en je gaat naar de [Plaza](https://quizthespire.com/plaza) op quizthespire.com, waar de poorten naar Spire Museum: After Hours, Museum 76 en terug naar Getij staan. Getij draait ook op [quizthespire.com/getij](https://quizthespire.com/getij/).
+
 Het **Bosparcours** start met je vlucht. De maanpoort schakelt automatisch naar **Maanredding**. Bij terugkeer ga je verder met je bosparcours. Vlieg in volgorde door de paarse ringen. Daarna wordt de wandelaar of astronaut zichtbaar. Richt het cockpitbeeld op de persoon, vlieg tot binnen 18 spelmeter en druk op **F** om de missie af te ronden. Elke speler heeft zijn eigen voortgang.
 
 Open **Instellingen → Hardwaretafel** op de lokale Go-server voor batterij, hoogte, verbinden, de grondtest en de fysieke noodstop. De pagina gebruikt de bestaande Go-koppeling voor Tello, Crazyflie of de app-brug. De ESP32-module kies je in **Module volgt**. [Hardwareproef en compatibiliteit](docs/hardware.md)

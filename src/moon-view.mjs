@@ -1,4 +1,5 @@
 import {BRANCH,EARTH_GATE,MOON_GATE,MOON_OFFSET,TUBE,tubeFloor} from './moon.mjs';
+import {MUSEUM_GATE} from './museum-gate.mjs';
 
 export function buildMoonView(B,scene,box,material){
   const stone=material('Maanbasalt','#81818c');
@@ -7,8 +8,11 @@ export function buildMoonView(B,scene,box,material){
   const marker=material('Grotverlichting','#9ceaea','#417a90');
   const gateMaterial=material('Poortlicht','#a6f1ff','#5bafc9');
   const gateEdge=material('Poortframe','#29325b','#22234a');
-  function gate(name,{x,y,z}){
-    for(const [suffix,diameter,thickness,mat] of [['frame',8,.55,gateEdge],['licht',7.55,.18,gateMaterial]]){
+  // de Museumpoort is oranje, zoals de deur naar Getij in het museum
+  const museumLight=material('Museumpoortlicht','#ffb46b','#e8641a');
+  const museumEdge=material('Museumpoortframe','#5a2a12','#3a1a0a');
+  function gate(name,{x,y,z},light=gateMaterial,edge=gateEdge){
+    for(const [suffix,diameter,thickness,mat] of [['frame',8,.55,edge],['licht',7.55,.18,light]]){
       const mesh=B.MeshBuilder.CreateTorus(name+' '+suffix,{diameter,thickness,tessellation:12},scene);
       mesh.position.set(x,y,z);
       mesh.rotation.x=Math.PI/2;
@@ -17,6 +21,7 @@ export function buildMoonView(B,scene,box,material){
   }
   gate('Maanpoort op aarde',EARTH_GATE);
   gate('Terugkeerpoort',{...MOON_GATE,x:MOON_GATE.x+MOON_OFFSET});
+  gate('Museumpoort',MUSEUM_GATE,museumLight,museumEdge);
   const root=new B.TransformNode('Maanterrein',scene);
   root.position.x=MOON_OFFSET;
   const blocks=[];
