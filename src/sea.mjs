@@ -15,6 +15,7 @@ import {flightVoice} from './sea-voice.mjs';
 import {buildHazards} from './hazards-view.mjs';
 import {advanceMoon,crossMoonGate,EARTH_GATE,MOON_GATE,MOON_OFFSET,MOON_RANGE,moonBlocked,nearMoonGate} from './moon.mjs';
 import {buildMoonView,buildPropulsion} from './moon-view.mjs';
+import {MUSEUM_URL,museumWelcome,nearMuseumGate} from './museum-gate.mjs';
 import {buildArena} from './moon-arena-view.mjs';
 import {arenaAt,MOON_ARENA} from './moon-arena.mjs';
 import {voxelPerson} from './people-mesh.mjs';
@@ -461,7 +462,7 @@ function launch(B) {
     if(shared){order('start');return;}
     state='vlucht';p.y=4;roundAt=t;
     chooseTraining();
-    say('Je drone vliegt. Volg het parcours en bevestig de redding met F.');
+    say(museumWelcome(location.search)||'Je drone vliegt. Volg het parcours en bevestig de redding met F.');
   }
   function chooseTraining(){
     if(state!=='vlucht')return;
@@ -479,6 +480,17 @@ function launch(B) {
     p.radios[medium]={x:p.x,z:p.z};
     updateRadio();
     say(medium==='land'?'Je landzender is verplaatst.':'Je waterzender is verplaatst.');
+  }
+  // De Museumpoort verlaat Getij: de pagina gaat naar het museumplein op quizthespire.com.
+  let leaving=false;
+  function useMuseumGate(){
+    if(leaving||state!=='vlucht'||!nearMuseumGate(p))return;
+    leaving=true;
+    say('Op naar het Spire Museum…');
+    location.href=MUSEUM_URL;
+  }
+  function useGate(){
+    if(nearMuseumGate(p))useMuseumGate();else useMoonGate();
   }
   function useMoonGate(){
     if(state!=='vlucht'||!nearMoonGate(p)||pending?.action==='portal'||sending?.action==='portal')return;
@@ -610,7 +622,7 @@ function launch(B) {
 
   el('fly').onclick=()=>start();
   el('relocate-radio').onclick=relocateRadio;
-  el('portal').onclick=useMoonGate;
+  el('portal').onclick=useGate;
   el('training-type').onchange=chooseTraining;
   el('training-start').onclick=()=>{
     chooseTraining();
@@ -683,7 +695,7 @@ function launch(B) {
       if(e.code==='Space'){e.preventDefault();if(!e.repeat)stop();return;}
       if(e.key.toLowerCase()==='f'&&!e.repeat){e.preventDefault();photograph();return;}
       if(e.key.toLowerCase()==='h'&&!e.repeat){e.preventDefault();turnAround();return;}
-      if(e.key.toLowerCase()==='g'&&!e.repeat){e.preventDefault();useMoonGate();return;}
+      if(e.key.toLowerCase()==='g'&&!e.repeat){e.preventDefault();useGate();return;}
       if(e.key.toLowerCase()==='c'&&!e.repeat){e.preventDefault();switchCamera();return;}
       if(e.key.toLowerCase()==='v'&&!e.repeat){e.preventDefault();toggleFullscreen();return;}
       if(e.key.toLowerCase()==='p'&&!e.repeat){
@@ -1132,9 +1144,10 @@ function launch(B) {
     if(el('relocate-radio').textContent!==radioLabel)el('relocate-radio').textContent=radioLabel;
     const gate=moon?MOON_GATE:EARTH_GATE;
     const gateDistance=Math.ceil(Math.hypot(p.x-gate.x,p.y-gate.y,p.z-gate.z));
-    const gateReady=nearMoonGate(p);
-    const gateLabel=(moon?'Kustpoort':'Maanpoort')+(gateReady?' (G)':' · '+gateDistance+' m');
-    el('portal').disabled=!gateReady||state!=='vlucht'||(shared&&!online)||pending?.action==='portal'||sending?.action==='portal';
+    const museumReady=nearMuseumGate(p);
+    const gateReady=nearMoonGate(p)||museumReady;
+    const gateLabel=museumReady?'Museumpoort (G)':(moon?'Kustpoort':'Maanpoort')+(gateReady?' (G)':' · '+gateDistance+' m');
+    el('portal').disabled=!gateReady||state!=='vlucht'||(!museumReady&&shared&&!online)||pending?.action==='portal'||sending?.action==='portal';
     if(el('portal').textContent!==gateLabel)el('portal').textContent=gateLabel;
     el('earth-objectives').hidden=moon;
     el('moon-objective').hidden=!moon;
